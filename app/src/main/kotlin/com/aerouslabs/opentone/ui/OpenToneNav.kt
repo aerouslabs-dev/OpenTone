@@ -1,18 +1,15 @@
 ﻿package com.aerouslabs.opentone.ui
 
 import android.net.Uri
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -21,13 +18,22 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.pointer.pointerInput
+import com.aerouslabs.opentone.core.designsystem.glass.LocalReduceMotion
+import com.aerouslabs.opentone.core.designsystem.motion.HeartBurstButton
+import com.aerouslabs.opentone.core.designsystem.motion.LocalAnimatedVisibilityScope
+import com.aerouslabs.opentone.core.designsystem.motion.LocalHapticsEnabled
+import com.aerouslabs.opentone.core.designsystem.motion.LocalSharedTransitionScope
+import com.aerouslabs.opentone.core.designsystem.motion.MorphingPlayPauseIcon
+import com.aerouslabs.opentone.core.designsystem.motion.OpenToneMotionTokens
+import com.aerouslabs.opentone.core.designsystem.motion.rememberEffectiveReduceMotion
+import kotlin.math.abs
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,11 +43,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,6 +61,8 @@ import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Lyrics
@@ -63,8 +71,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -81,9 +89,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -124,7 +129,6 @@ import com.aerouslabs.opentone.ui.screens.bouncyPress
 import com.aerouslabs.opentone.ui.settings.AboutScreen
 import com.aerouslabs.opentone.ui.viewmodel.DetailKind
 import com.aerouslabs.opentone.ui.viewmodel.MainViewModel
-import kotlin.math.sin
 
 object NavRoutes {
     const val EXPLORE = "explore"
@@ -142,6 +146,7 @@ object NavRoutes {
     fun detail(kind: DetailKind, id: String): String = "detail/${kind.name}/${Uri.encode(id)}"
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun OpenToneAppShell(
     onDarkThemeChanged: (Boolean) -> Unit = {},
@@ -150,9 +155,12 @@ fun OpenToneAppShell(
     val settingsReady by mainViewModel.settingsReady.collectAsStateWithLifecycle()
     val themeMode by mainViewModel.themeMode.collectAsStateWithLifecycle()
     val onboarded by mainViewModel.onboarded.collectAsStateWithLifecycle()
-    val reduceMotion by mainViewModel.reduceMotion.collectAsStateWithLifecycle()
+    val userReduceMotion by mainViewModel.reduceMotion.collectAsStateWithLifecycle()
+    val reduceMotion = rememberEffectiveReduceMotion(userReduceMotion)
+    val hapticsEnabled by mainViewModel.hapticsEnabled.collectAsStateWithLifecycle()
     val floatingLyrics by mainViewModel.floatingLyrics.collectAsStateWithLifecycle()
     val playback by mainViewModel.playbackState.collectAsStateWithLifecycle()
+    val isCurrentLiked by mainViewModel.isCurrentLiked.collectAsStateWithLifecycle()
     val positionMs by mainViewModel.positionMs.collectAsStateWithLifecycle()
     val currentLyricsPair by mainViewModel.currentLyrics.collectAsStateWithLifecycle()
     val darkTheme = when (themeMode) {
@@ -205,6 +213,12 @@ fun OpenToneAppShell(
         darkTheme = darkTheme,
         blackGlass = themeMode == ThemeMode.BLACK_GLASS,
     ) {
+        CompositionLocalProvider(
+            LocalReduceMotion provides reduceMotion,
+            LocalHapticsEnabled provides hapticsEnabled,
+        ) {
+        SharedTransitionLayout {
+            CompositionLocalProvider(LocalSharedTransitionScope provides this) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -273,28 +287,48 @@ fun OpenToneAppShell(
                                         }
                                     }
                                 }
-                                AnimatedVisibility(
-                                    visible = playback.hasMedia && playback.current != null,
-                                    enter = expandVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-                                    exit = shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(),
+                                val showMiniPlayer = playback.hasMedia && playback.current != null
+                                val palette = LocalOpenTonePalette.current
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                                    color = if (showMiniPlayer) palette.navyPanel else palette.surface,
+                                    border = if (palette.isBlackGlass) {
+                                        BorderStroke(1.dp, palette.outlineVariant)
+                                    } else {
+                                        null
+                                    },
+                                    shadowElevation = if (palette.isDark) 2.dp else 14.dp,
                                 ) {
-                                    OpenToneMiniPlayer(
-                                        playback = playback,
-                                        reduceMotion = reduceMotion,
-                                        onOpenNowPlaying = {
-                                            navController.navigate(NavRoutes.NOW_PLAYING) { launchSingleTop = true }
-                                        },
-                                        onTogglePlayPause = mainViewModel::togglePlayPause,
-                                    )
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        AnimatedVisibility(
+                                            visible = showMiniPlayer,
+                                            enter = expandVertically(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                                            exit = shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(),
+                                        ) {
+                                            OpenToneMiniPlayer(
+                                                playback = playback,
+                                                isLiked = isCurrentLiked,
+                                                onOpenNowPlaying = {
+                                                    navController.navigate(NavRoutes.NOW_PLAYING) { launchSingleTop = true }
+                                                },
+                                                onToggleLike = mainViewModel::toggleCurrentLike,
+                                                onTogglePlayPause = mainViewModel::togglePlayPause,
+                                                onSkipNext = mainViewModel::skipNext,
+                                                onSkipPrevious = mainViewModel::skipPrevious,
+                                            )
+                                        }
+                                        OpenToneBottomBar(
+                                            currentRoute = currentRoute,
+                                            embeddedInDock = showMiniPlayer,
+                                            onSelectHome = { navigateTab(NavRoutes.EXPLORE) },
+                                            onSelectAlbums = { navigateTab(NavRoutes.ALBUMS) },
+                                            onSelectSearch = { navigateTab(NavRoutes.SEARCH) },
+                                            onSelectJournal = { navigateTab(NavRoutes.JOURNAL) },
+                                            onSelectLibrary = { navigateTab(NavRoutes.LIBRARY) },
+                                        )
+                                    }
                                 }
-                                OpenToneBottomBar(
-                                    currentRoute = currentRoute,
-                                    onSelectHome = { navigateTab(NavRoutes.EXPLORE) },
-                                    onSelectAlbums = { navigateTab(NavRoutes.ALBUMS) },
-                                    onSelectSearch = { navigateTab(NavRoutes.SEARCH) },
-                                    onSelectJournal = { navigateTab(NavRoutes.JOURNAL) },
-                                    onSelectLibrary = { navigateTab(NavRoutes.LIBRARY) },
-                                )
                             }
                         }
                     },
@@ -309,12 +343,22 @@ fun OpenToneAppShell(
                             navController = navController,
                             startDestination = NavRoutes.EXPLORE,
                             modifier = Modifier.fillMaxSize(),
-                            enterTransition = { fadeIn(tween(220)) + scaleIn(initialScale = 0.985f, animationSpec = tween(220)) },
-                            exitTransition = { fadeOut(tween(160)) },
-                            popEnterTransition = { fadeIn(tween(220)) + scaleIn(initialScale = 0.985f, animationSpec = tween(220)) },
-                            popExitTransition = { fadeOut(tween(180)) + scaleOut(targetScale = 0.97f, animationSpec = tween(180)) },
+                            enterTransition = {
+                                fadeIn(tween(OpenToneMotionTokens.TabTransitionMs)) +
+                                    scaleIn(initialScale = 0.98f, animationSpec = tween(OpenToneMotionTokens.TabTransitionMs))
+                            },
+                            exitTransition = { fadeOut(tween(180)) },
+                            popEnterTransition = {
+                                fadeIn(tween(OpenToneMotionTokens.TabTransitionMs)) +
+                                    scaleIn(initialScale = 0.98f, animationSpec = tween(OpenToneMotionTokens.TabTransitionMs))
+                            },
+                            popExitTransition = {
+                                fadeOut(tween(200)) +
+                                    scaleOut(targetScale = 0.96f, animationSpec = tween(200))
+                            },
                         ) {
                             composable(NavRoutes.EXPLORE) {
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                                 ExploreScreen(
                                     onOpenDetail = { kind, id -> navController.navigate(NavRoutes.detail(kind, id)) },
                                     onOpenSettings = { navController.navigate(NavRoutes.SETTINGS) },
@@ -324,33 +368,47 @@ fun OpenToneAppShell(
                                     onOpenAlbums = { navigateTab(NavRoutes.ALBUMS) },
                                     onOpenLibrary = { navigateTab(NavRoutes.LIBRARY) },
                                 )
+                                }
                             }
                             composable(NavRoutes.SEARCH) {
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                                 SearchScreen(
                                     onOpenDetail = { kind, id -> navController.navigate(NavRoutes.detail(kind, id)) },
                                 )
+                                }
                             }
                             composable(
                                 route = NavRoutes.NOW_PLAYING,
-                                enterTransition = { slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it / 3 } + fadeIn() },
-                                exitTransition = { slideOutVertically(tween(220)) { it / 3 } + fadeOut() },
-                                popEnterTransition = { fadeIn(tween(200)) },
-                                popExitTransition = { slideOutVertically(tween(220)) { it / 3 } + fadeOut() },
+                                enterTransition = {
+                                    slideInVertically(OpenToneMotionTokens.settleSpring()) { it / 3 } +
+                                        fadeIn(tween(OpenToneMotionTokens.TransitionDurationMs))
+                                },
+                                exitTransition = {
+                                    slideOutVertically(tween(240)) { it / 3 } + fadeOut(tween(200))
+                                },
+                                popEnterTransition = { fadeIn(tween(220)) },
+                                popExitTransition = {
+                                    slideOutVertically(tween(240)) { it / 3 } + fadeOut(tween(200))
+                                },
                             ) {
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                                 NowPlayingScreen(
                                     onBack = { navController.popBackStack() },
                                     onOpenEqualizer = { navController.navigate(NavRoutes.EQUALIZER) },
                                     onOpenQueue = { navigateTab(NavRoutes.QUEUE) },
                                     onOpenDetail = { kind, id -> navController.navigate(NavRoutes.detail(kind, id)) },
                                 )
+                                }
                             }
                             composable(NavRoutes.LIBRARY) {
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                                 LibraryScreen(
                                     onOpenDetail = { kind, id -> navController.navigate(NavRoutes.detail(kind, id)) },
                                     onOpenSettings = { navController.navigate(NavRoutes.SETTINGS) },
                                     onSearchArtist = { navigateTab(NavRoutes.SEARCH) },
                                     onOpenAlbums = { navController.navigate(NavRoutes.ALBUMS) },
                                 )
+                                }
                             }
                             composable(
                                 route = NavRoutes.ALBUMS,
@@ -433,152 +491,163 @@ fun OpenToneAppShell(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun OpenToneMiniPlayer(
-    playback: PlaybackState,
-    reduceMotion: Boolean,
-    onOpenNowPlaying: () -> Unit,
-    onTogglePlayPause: () -> Unit,
-) {
-    val track = playback.current ?: return
-    val palette = LocalOpenTonePalette.current
-    val loading = playback.status == PlaybackStatus.LOADING || playback.status == PlaybackStatus.BUFFERING
-    val hasError = playback.status == PlaybackStatus.ERROR
-    val stripBg = if (palette.isDark) Color(0xFF102438) else Color(0xFF0B1A2E)
-    val playAccent = if (palette.isDark) MaterialTheme.colorScheme.primary else Color(0xFF0CA396)
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .bouncyPress(pressedScale = 0.975f, onClick = onOpenNowPlaying),
-        shape = RoundedCornerShape(24.dp),
-        color = stripBg,
-        shadowElevation = if (palette.isDark) 4.dp else 10.dp,
-        border = androidx.compose.foundation.BorderStroke(
-            width = 1.dp,
-            color = Color(0xFF2ED3C4).copy(alpha = 0.22f),
-        ),
-    ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TrackArtwork(
-                    artwork = track.artwork,
-                    contentDescription = track.title,
-                    size = 42.dp,
-                    shape = RoundedCornerShape(12.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(1.dp),
-                ) {
-                    Text(
-                        text = track.title.ifBlank { "Untitled track" },
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = when {
-                            hasError -> playback.error ?: "Couldn't play — tap to retry"
-                            loading -> "Loading stream…"
-                            else -> "By: ${track.artistLine.ifBlank { track.album?.title ?: "OpenTone" }}"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (hasError) Color(0xFFFF8A8A) else Color(0xFFB4D3DB),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                Spacer(Modifier.width(8.dp))
-
-                MiniWaveformVisualizer(
-                    isPlaying = playback.isPlaying && !reduceMotion,
-                    activeColor = Color(0xFF2ED3C4),
-                    inactiveColor = Color.White.copy(alpha = 0.28f),
-                    modifier = Modifier.size(width = 66.dp, height = 22.dp),
-                )
-
-                Spacer(Modifier.width(10.dp))
-
-                Surface(
-                    onClick = onTogglePlayPause,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .bouncyPress(pressedScale = 0.88f),
-                    shape = CircleShape,
-                    color = playAccent,
-                    shadowElevation = 2.dp,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (loading && !playback.isPlaying) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.White,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (playback.isPlaying) "Pause" else "Play",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
             }
+        }
         }
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun MiniWaveformVisualizer(
-    isPlaying: Boolean,
-    activeColor: Color,
-    inactiveColor: Color,
-    modifier: Modifier = Modifier,
+private fun OpenToneMiniPlayer(
+    playback: PlaybackState,
+    isLiked: Boolean,
+    onOpenNowPlaying: () -> Unit,
+    onToggleLike: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipNext: () -> Unit,
+    onSkipPrevious: () -> Unit,
 ) {
-    val heights = remember {
-        listOf(0.35f, 0.70f, 0.45f, 0.92f, 0.55f, 0.80f, 0.40f, 0.88f, 0.52f, 0.72f, 0.38f, 0.65f, 0.42f, 0.58f)
-    }
-    val phase = if (isPlaying) {
-        val inf = rememberInfiniteTransition(label = "miniWave")
-        inf.animateFloat(
-            initialValue = 0f,
-            targetValue = (2f * Math.PI).toFloat(),
-            animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), AnimRepeatMode.Restart),
-            label = "wavePhase",
-        ).value
-    } else {
-        0f
-    }
-    Canvas(modifier = modifier) {
-        val count = heights.size
-        val barW = 2.2.dp.toPx()
-        val step = (size.width - barW) / (count - 1).coerceAtLeast(1)
-        heights.forEachIndexed { idx, base ->
-            val mod = if (isPlaying) 0.72f + 0.28f * sin(phase + idx * 0.85f) else 1f
-            val h = (size.height * base * mod).coerceAtLeast(4.dp.toPx())
-            val x = idx * step
-            val y = (size.height - h) / 2f
-            drawRoundRect(
-                color = if (idx < count * 0.65f) activeColor else inactiveColor,
-                topLeft = Offset(x, y),
-                size = Size(barW, h),
-                cornerRadius = CornerRadius(barW / 2f, barW / 2f),
+    val track = playback.current ?: return
+    val palette = LocalOpenTonePalette.current
+    val sharedScope = LocalSharedTransitionScope.current
+    val animScope = LocalAnimatedVisibilityScope.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val loading = playback.status == PlaybackStatus.LOADING || playback.status == PlaybackStatus.BUFFERING
+    val hasError = playback.status == PlaybackStatus.ERROR || !playback.error.isNullOrBlank()
+    val buttonContainer = if (palette.isDark) palette.surfaceContainerHigh else palette.surface.copy(alpha = 0.14f)
+
+    var accumX by remember { mutableStateOf(0f) }
+    var accumY by remember { mutableStateOf(0f) }
+
+    val artworkModifier = if (sharedScope != null && animScope != null) {
+        with(sharedScope) {
+            Modifier.sharedElement(
+                sharedContentState = rememberSharedContentState(key = "player_artwork_${track.id.value}"),
+                animatedVisibilityScope = animScope,
             )
+        }
+    } else {
+        Modifier
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(track.id.value) {
+                detectDragGestures(
+                    onDragStart = {
+                        accumX = 0f
+                        accumY = 0f
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        accumX += dragAmount.x
+                        accumY += dragAmount.y
+                    },
+                    onDragEnd = {
+                        if (accumY < -36f && abs(accumY) > abs(accumX)) {
+                            if (hapticsEnabled) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            onOpenNowPlaying()
+                        } else if (abs(accumX) > 48f && abs(accumX) > abs(accumY)) {
+                            if (hapticsEnabled) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            if (accumX < 0f) onSkipNext() else onSkipPrevious()
+                        }
+                        accumX = 0f
+                        accumY = 0f
+                    },
+                    onDragCancel = {
+                        accumX = 0f
+                        accumY = 0f
+                    },
+                )
+            }
+            .clickable(onClick = onOpenNowPlaying)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TrackArtwork(
+                artwork = track.artwork,
+                contentDescription = track.title,
+                size = 44.dp,
+                shape = CircleShape,
+                modifier = artworkModifier,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = track.title.ifBlank { "Untitled track" },
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = palette.onNavyPanel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = when {
+                        loading && !playback.isPlaying -> "Loading stream…"
+                        else -> track.artistLine.ifBlank { track.album?.title ?: "OpenTone" }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.onNavyPanelMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            HeartBurstButton(
+                liked = isLiked,
+                onClick = onToggleLike,
+                inactiveTint = palette.onNavyPanelMuted,
+                activeTint = palette.primary,
+            )
+
+            Spacer(Modifier.width(2.dp))
+
+            Surface(
+                onClick = onTogglePlayPause,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .size(44.dp)
+                    .bouncyPress(pressedScale = 0.92f),
+                shape = RoundedCornerShape(14.dp),
+                color = buttonContainer,
+                border = BorderStroke(1.dp, palette.navyPanelBorder),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    MorphingPlayPauseIcon(
+                        isPlaying = playback.isPlaying,
+                        isLoading = loading,
+                        tint = palette.onNavyPanel,
+                        size = 22.dp,
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = hasError && !playback.error.isNullOrBlank()) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = palette.error.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, palette.error.copy(alpha = 0.45f)),
+            ) {
+                Text(
+                    text = playback.error.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = palette.onNavyPanel,
+                    maxLines = Int.MAX_VALUE,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
         }
     }
 }
@@ -586,6 +655,7 @@ private fun MiniWaveformVisualizer(
 @Composable
 fun OpenToneBottomBar(
     currentRoute: String?,
+    embeddedInDock: Boolean,
     onSelectHome: () -> Unit,
     onSelectAlbums: () -> Unit,
     onSelectSearch: () -> Unit,
@@ -593,166 +663,93 @@ fun OpenToneBottomBar(
     onSelectLibrary: () -> Unit,
 ) {
     val palette = LocalOpenTonePalette.current
-    val isSearchSelected = currentRoute == NavRoutes.SEARCH
-    val barBg = when {
-        palette.isBlackGlass -> Color(0xFF0A0D14)
-        palette.isDark -> Color(0xFF0F1D2C)
-        else -> Color.White
-    }
-    val barBorder = if (palette.isDark) Color.White.copy(alpha = 0.09f) else Color(0xFF0B1A2E).copy(alpha = 0.06f)
+    val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(82.dp)
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        contentAlignment = Alignment.BottomCenter,
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = palette.surface,
+        shadowElevation = if (embeddedInDock || palette.isDark) 0.dp else 10.dp,
+        border = if (!embeddedInDock && palette.isDark) {
+            BorderStroke(1.dp, palette.outlineVariant)
+        } else {
+            null
+        },
     ) {
-        // Elevated floating dock inspired by 1000010650.png
-        Surface(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp),
-            shape = RoundedCornerShape(30.dp),
-            color = barBg,
-            border = BorderStroke(1.dp, barBorder),
-            shadowElevation = if (palette.isDark) 4.dp else 14.dp,
+                .navigationBarsPadding()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    NotchedNavItem(
-                        label = "Home",
-                        selectedIcon = Icons.Rounded.Home,
-                        unselectedIcon = Icons.Outlined.Home,
-                        selected = currentRoute == NavRoutes.EXPLORE,
-                        isDark = palette.isDark,
-                        onClick = onSelectHome,
-                    )
-                    NotchedNavItem(
-                        label = "Albums",
-                        selectedIcon = Icons.Rounded.Album,
-                        unselectedIcon = Icons.Outlined.Album,
-                        selected = currentRoute == NavRoutes.ALBUMS,
-                        isDark = palette.isDark,
-                        onClick = onSelectAlbums,
-                    )
-                }
-
-                // Spacer reserving horizontal room for the centered floating Search button
-                Spacer(modifier = Modifier.width(72.dp))
-
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    NotchedNavItem(
-                        label = "Journal",
-                        selectedIcon = Icons.Rounded.AutoGraph,
-                        unselectedIcon = Icons.Outlined.AutoGraph,
-                        selected = currentRoute == NavRoutes.JOURNAL,
-                        isDark = palette.isDark,
-                        onClick = onSelectJournal,
-                    )
-                    NotchedNavItem(
-                        label = "Library",
-                        selectedIcon = Icons.Rounded.LibraryMusic,
-                        unselectedIcon = Icons.Outlined.LibraryMusic,
-                        selected = currentRoute == NavRoutes.LIBRARY,
-                        isDark = palette.isDark,
-                        onClick = onSelectLibrary,
-                    )
-                }
-            }
-        }
-
-        // Theme-adaptive elevated circular Search button: crisp light orb in Dark/Black modes, deep navy in Light mode
-        val orbScale by animateFloatAsState(
-            targetValue = if (isSearchSelected) 1.08f else 1f,
-            animationSpec = Motion.snappy(),
-            label = "searchOrbScale",
-        )
-        val orbBg by animateColorAsState(
-            targetValue = when {
-                isSearchSelected && palette.isDark -> Color(0xFF2ED3C4)
-                isSearchSelected -> Color(0xFF0CA396)
-                palette.isDark -> Color(0xFFF5F8FA)
-                else -> Color(0xFF0B1A2E)
-            },
-            animationSpec = Motion.snappy(),
-            label = "searchOrbBg",
-        )
-        val orbIconTint by animateColorAsState(
-            targetValue = if (palette.isDark) Color(0xFF0B1A2E) else Color.White,
-            animationSpec = Motion.snappy(),
-            label = "searchOrbIconTint",
-        )
-        Surface(
-            onClick = onSelectSearch,
-            shape = CircleShape,
-            color = orbBg,
-            border = BorderStroke(
-                width = 3.dp,
-                color = when {
-                    palette.isBlackGlass -> Color(0xFF000000)
-                    palette.isDark -> Color(0xFF08121E)
-                    else -> Color(0xFFF6F8FA)
-                },
-            ),
-            shadowElevation = if (palette.isDark) 8.dp else 14.dp,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = 2.dp)
-                .size(58.dp)
-                .graphicsLayer {
-                    scaleX = orbScale
-                    scaleY = orbScale
-                }
-                .bouncyPress(pressedScale = 0.88f),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = if (isSearchSelected) Icons.Rounded.Search else Icons.Outlined.Search,
-                    contentDescription = "Search",
-                    tint = orbIconTint,
-                    modifier = Modifier.size(25.dp),
-                )
-            }
+            NavDockItem(
+                label = "Home",
+                selectedIcon = Icons.Rounded.Home,
+                unselectedIcon = Icons.Outlined.Home,
+                selected = currentRoute == NavRoutes.EXPLORE,
+                onClick = onSelectHome,
+                modifier = Modifier.weight(1f),
+            )
+            NavDockItem(
+                label = "Albums",
+                selectedIcon = Icons.Rounded.Album,
+                unselectedIcon = Icons.Outlined.Album,
+                selected = currentRoute == NavRoutes.ALBUMS,
+                onClick = onSelectAlbums,
+                modifier = Modifier.weight(1f),
+            )
+            NavDockItem(
+                label = "Search",
+                selectedIcon = Icons.Rounded.Search,
+                unselectedIcon = Icons.Outlined.Search,
+                selected = currentRoute == NavRoutes.SEARCH,
+                onClick = onSelectSearch,
+                modifier = Modifier.weight(1f),
+            )
+            NavDockItem(
+                label = "Journal",
+                selectedIcon = Icons.Rounded.AutoGraph,
+                unselectedIcon = Icons.Outlined.AutoGraph,
+                selected = currentRoute == NavRoutes.JOURNAL,
+                onClick = onSelectJournal,
+                modifier = Modifier.weight(1f),
+            )
+            NavDockItem(
+                label = "Library",
+                selectedIcon = Icons.Rounded.LibraryMusic,
+                unselectedIcon = Icons.Outlined.LibraryMusic,
+                selected = currentRoute == NavRoutes.LIBRARY,
+                onClick = onSelectLibrary,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
 
 @Composable
-private fun NotchedNavItem(
+private fun NavDockItem(
     label: String,
     selectedIcon: ImageVector,
     unselectedIcon: ImageVector,
     selected: Boolean,
-    isDark: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val palette = LocalOpenTonePalette.current
+    val activeAccent = if (palette.isDark) palette.primary else palette.secondary
     val tint by animateColorAsState(
-        targetValue = when {
-            selected && isDark -> Color(0xFF2ED3C4)
-            selected -> Color(0xFF0CA396)
-            isDark -> Color.White.copy(alpha = 0.56f)
-            else -> Color(0xFF0B1A2E).copy(alpha = 0.54f)
-        },
+        targetValue = if (selected) activeAccent else palette.onSurfaceVariant,
         animationSpec = Motion.snappy(),
         label = "navItemTint_$label",
     )
+    val indicatorWidth by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = Motion.snappy(),
+        label = "navItemIndicator_$label",
+    )
     val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.10f else 1f,
+        targetValue = if (selected) 1.08f else 1f,
         animationSpec = Motion.snappy(),
         label = "navItemScale_$label",
     )
@@ -760,10 +757,11 @@ private fun NotchedNavItem(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
-        modifier = Modifier
-            .size(width = 58.dp, height = 50.dp)
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
             .clip(RoundedCornerShape(16.dp))
-            .bouncyPress(pressedScale = 0.90f, onClick = onClick),
+            .bouncyPress(pressedScale = 0.92f, onClick = onClick)
+            .padding(vertical = 4.dp),
     ) {
         Icon(
             imageVector = if (selected) selectedIcon else unselectedIcon,
@@ -776,7 +774,7 @@ private fun NotchedNavItem(
                     scaleY = iconScale
                 },
         )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(3.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
@@ -785,6 +783,14 @@ private fun NotchedNavItem(
             color = tint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .width((18f * indicatorWidth).dp)
+                .height(3.dp)
+                .clip(CircleShape)
+                .background(if (selected) palette.primary else Color.Transparent),
         )
     }
 }

@@ -265,6 +265,9 @@ class Settings(context: Context) {
     private val _onboarded = flag(false)
     val onboarded: StateFlow<Boolean> = _onboarded.asStateFlow()
 
+    private val _onboardingStep = MutableStateFlow(0)
+    val onboardingStep: StateFlow<Int> = _onboardingStep.asStateFlow()
+
     private val _haptics = flag(true)
     val haptics: StateFlow<Boolean> = _haptics.asStateFlow()
 
@@ -481,7 +484,23 @@ class Settings(context: Context) {
         fun applyBool(key: Preferences.Key<Boolean>, flow: MutableStateFlow<Boolean>, def: Boolean) {
             if (key.name !in touched) flow.value = prefs[key] ?: def
         }
-        applyBool(ONBOARDED, _onboarded, false)
+        val persistedOnboarded = prefs[ONBOARDED]
+        val persistedStep = prefs[ONBOARDING_STEP]
+        val hasExistingProfile =
+            !prefs[PROFILE_NAME].isNullOrBlank() ||
+                !prefs[PROFILE_AVATAR_PATH].isNullOrBlank() ||
+                !prefs[FAVORITE_ARTISTS].isNullOrEmpty() ||
+                !prefs[FAVORITE_GENRES].isNullOrEmpty()
+        // Existing users upgrading from an older version who already have a profile must not re-enter onboarding,
+        // whereas users mid-onboarding (persistedStep != null) resume where they stopped.
+        val resolvedOnboarded = when {
+            persistedOnboarded == true -> true
+            persistedStep != null -> false
+            hasExistingProfile -> true
+            else -> false
+        }
+        if (ONBOARDED.name !in touched) _onboarded.value = resolvedOnboarded
+        if (ONBOARDING_STEP.name !in touched) _onboardingStep.value = (persistedStep ?: 0).coerceAtLeast(0)
         applyBool(HAPTICS, _haptics, true)
         applyBool(REDUCE_MOTION, _reduceMotion, false)
         applyBool(EFFICIENT, _efficient, false)
@@ -534,7 +553,25 @@ class Settings(context: Context) {
         }
     }
 
-    fun setOnboarded() = set(ONBOARDED, true, _onboarded)
+    fun setOnboarded() {
+        touched += ONBOARDED.name
+        touched += ONBOARDING_STEP.name
+        _onboarded.value = true
+        _onboardingStep.value = 0
+        scope.launch {
+            dataStore.edit {
+                it[ONBOARDED] = true
+                it.remove(ONBOARDING_STEP)
+            }
+        }
+    }
+
+    fun setOnboardingStep(step: Int) {
+        val clamped = step.coerceAtLeast(0)
+        touched += ONBOARDING_STEP.name
+        _onboardingStep.value = clamped
+        scope.launch { dataStore.edit { it[ONBOARDING_STEP] = clamped } }
+    }
     fun setHaptics(on: Boolean) = set(HAPTICS, on, _haptics)
     fun setReduceMotion(on: Boolean) = set(REDUCE_MOTION, on, _reduceMotion)
     fun setEfficient(on: Boolean) = set(EFFICIENT, on, _efficient)
@@ -569,14 +606,17 @@ class Settings(context: Context) {
     /** Copies the picked image URI into app-private storage so the user's DP persists across reboots without storage permissions. */
     fun setProfileAvatarFromUri(uri: android.net.Uri?) {
         touched += PROFILE_AVATAR_PATH.name
+        if (uri == null) {
+            _profileAvatarPath.value = null
+            scope.launch {
+                val dir = java.io.File(appContext.filesDir, "profile_avatars")
+                dir.listFiles()?.forEach { runCatching { it.delete() } }
+                dataStore.edit { it.remove(PROFILE_AVATAR_PATH) }
+            }
+            return
+        }
         scope.launch {
             val dir = java.io.File(appContext.filesDir, "profile_avatars").apply { mkdirs() }
-            if (uri == null) {
-                dir.listFiles()?.forEach { runCatching { it.delete() } }
-                _profileAvatarPath.value = null
-                dataStore.edit { it.remove(PROFILE_AVATAR_PATH) }
-                return@launch
-            }
             val saved = runCatching {
                 val dest = java.io.File(dir, "avatar_${System.currentTimeMillis()}.jpg")
                 val tmp = java.io.File(dir, "avatar_tmp")
@@ -610,6 +650,29 @@ class Settings(context: Context) {
                 dataStore.edit { it[PROFILE_AVATAR_PATH] = saved }
             }
         }
+    }
+
+    /** Copies raw image bytes (e.g. a bundled preset avatar) into app-private storage. */
+    fun setProfileAvatarFromBytes(bytes: ByteArray) {
+        touched += PROFILE_AVATAR_PATH.name
+        scope.launch {
+            val dir = java.io.File(appContext.filesDir, "profile_avatars").apply { mkdirs() }
+            val dest = java.io.File(dir, "avatar_${System.currentTimeMillis()}.png")
+            val ok = runCatching {
+                dest.writeBytes(bytes)
+                dir.listFiles()?.filter { it.name != dest.name }?.forEach { runCatching { it.delete() } }
+                true
+            }.getOrDefault(false)
+            if (ok) {
+                _profileAvatarPath.value = dest.absolutePath
+                dataStore.edit { it[PROFILE_AVATAR_PATH] = dest.absolutePath }
+            }
+        }
+    }
+
+    fun resetProfile() {
+        setProfileName("")
+        setProfileAvatarFromUri(null)
     }
     fun setFavoriteGenres(genres: Set<String>) {
         touched += FAVORITE_GENRES.name
@@ -651,6 +714,7 @@ class Settings(context: Context) {
     private companion object {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ONBOARDED = booleanPreferencesKey("onboarded")
+        val ONBOARDING_STEP = intPreferencesKey("onboarding_step")
         val HAPTICS = booleanPreferencesKey("haptics")
         val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
         val EFFICIENT = booleanPreferencesKey("efficient")
