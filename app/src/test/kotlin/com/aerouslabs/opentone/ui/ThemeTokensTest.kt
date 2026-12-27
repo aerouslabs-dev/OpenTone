@@ -26,28 +26,30 @@ class ThemeTokensTest {
     }
 
     @Test
-    fun lightTokensMatchNavyTealPaletteAndContrast() {
-        assertEquals(Color(0xFF0FA396), ThemeTokens.Light.primary)
-        assertEquals(Color(0xFF0C1A30), ThemeTokens.Light.secondary)
-        assertEquals(Color(0xFFF7F9FA), ThemeTokens.Light.background)
+    fun lightTokensMatchCoralCharcoalPaletteAndContrast() {
+        assertEquals(Color(0xFFFF6F61), ThemeTokens.Light.primary)
+        assertEquals(Color(0xFF161618), ThemeTokens.Light.secondary)
         assertEquals(Color(0xFFFFFFFF), ThemeTokens.Light.surface)
-        assertEquals(Color(0xFF5A6B80), ThemeTokens.Light.onSurfaceVariant)
-        assertEquals(Color(0xFFDCE3E8), ThemeTokens.Light.outlineVariant)
+        assertEquals(Color(0xFF6B6D80), ThemeTokens.Light.onSurfaceVariant)
+        assertEquals(Color(0xFFB9BBD1), ThemeTokens.Light.decorativeMuted)
+        assertEquals(Color(0xFF161618), ThemeTokens.Light.logoOuter)
+        assertEquals(Color(0xFFFF6F61), ThemeTokens.Light.logoInner)
         assertTrue(contrast(ThemeTokens.Light.onSurface, ThemeTokens.Light.background) >= 4.5)
         assertTrue(contrast(ThemeTokens.Light.onSurface, ThemeTokens.Light.surface) >= 4.5)
         assertTrue(contrast(ThemeTokens.Light.onSurfaceVariant, ThemeTokens.Light.surface) >= 4.5)
+        assertTrue(contrast(ThemeTokens.Light.onSurfaceVariant, ThemeTokens.Light.background) >= 4.5)
         assertTrue(contrast(ThemeTokens.Light.onPrimary, ThemeTokens.Light.primary) >= 4.5)
         assertTrue(contrast(ThemeTokens.Light.onHeaderContainer, ThemeTokens.Light.headerContainer) >= 4.5)
         assertTrue(contrast(ThemeTokens.Light.onPrimaryContainer, ThemeTokens.Light.primaryContainer) >= 4.5)
-        assertTrue(contrast(ThemeTokens.Light.onNavyPanel, ThemeTokens.Light.navyPanel) >= 4.5)
+        assertTrue(contrast(ThemeTokens.Light.onDarkPanel, ThemeTokens.Light.darkPanel) >= 4.5)
     }
 
     @Test
     fun darkAndAmoledTokensDifferentiateSurfacesAndHoldContrast() {
-        assertEquals(Color(0xFF2DD4C4), ThemeTokens.Dark.primary)
-        assertEquals(Color(0xFF08121E), ThemeTokens.Dark.background)
-        assertEquals(Color(0xFF102033), ThemeTokens.Dark.surface)
-        assertEquals(Color(0xFFF1F5F9), ThemeTokens.Dark.onSurface)
+        assertEquals(Color(0xFFFF6F61), ThemeTokens.Dark.primary)
+        assertEquals(Color(0xFF0F0F11), ThemeTokens.Dark.background)
+        assertEquals(Color(0xFF1C1C20), ThemeTokens.Dark.surface)
+        assertEquals(Color(0xFFFF6F61), ThemeTokens.Dark.logoInner)
         assertTrue(contrast(ThemeTokens.Dark.onSurface, ThemeTokens.Dark.background) >= 4.5)
         assertTrue(contrast(ThemeTokens.Dark.onSurface, ThemeTokens.Dark.surface) >= 4.5)
         assertTrue(contrast(ThemeTokens.Dark.onSurfaceVariant, ThemeTokens.Dark.surface) >= 4.5)
@@ -62,7 +64,7 @@ class ThemeTokensTest {
     }
 
     @Test
-    fun typographyUsesRussoOneHeadingsAndUrbanistBodyWithConceptShapes() {
+    fun typographyUsesRussoOneHeadingsAndUrbanistBody() {
         assertEquals(ThemeTokens.HeadingDisplay, ThemeTokens.Typography.headlineMedium.fontFamily)
         assertEquals(ThemeTokens.HeadingDisplay, ThemeTokens.Typography.titleLarge.fontFamily)
         assertEquals(ThemeTokens.BodySans, ThemeTokens.Typography.titleMedium.fontFamily)

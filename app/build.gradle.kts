@@ -29,8 +29,8 @@ android {
         minSdk = 29
         targetSdk = 36
         // major * 1,000,000 + minor * 1,000 + patch, bumped +1 on every update.
-        versionCode = 5_001_010
-        versionName = "6.4"
+        versionCode = 5_001_011
+        versionName = "7.0"
         buildConfigField("String", "RELEASE_CHANNEL", "\"Stable\"")
         buildConfigField("String", "RELEASE_DATE", "\"December 27, 2026\"")
         // The TV's receiver: OpenTone's own (site/cast/, once registered with Google Cast and its id
@@ -180,7 +180,7 @@ abstract class VerifyOpenToneVersionTask : org.gradle.api.DefaultTask() {
 
 tasks.register<VerifyOpenToneVersionTask>("verifyOpenToneVersion") {
     group = "verification"
-    description = "Verifies Gradle defaultConfig and merged debug manifest share bumped versionCode, valid 6.4+ semver, derived major generation, and Stable channel."
+    description = "Verifies Gradle defaultConfig and merged debug manifest share bumped versionCode, valid 7.0+ semver, derived major generation, and Stable channel."
     dependsOn("processDebugManifestForPackage")
     manifestFile.set(layout.buildDirectory.file("intermediates/packaged_manifests/debug/processDebugManifestForPackage/AndroidManifest.xml"))
     expectedApplicationId.set(android.defaultConfig.applicationId)
