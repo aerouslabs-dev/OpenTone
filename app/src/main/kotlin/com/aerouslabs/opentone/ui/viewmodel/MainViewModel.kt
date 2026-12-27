@@ -1,0 +1,86 @@
+package com.aerouslabs.opentone.ui.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.aerouslabs.opentone.core.data.Settings
+import com.aerouslabs.opentone.core.data.ThemeMode
+import com.aerouslabs.opentone.core.lyrics.Lyrics
+import com.aerouslabs.opentone.core.lyrics.LyricsRepository
+import com.aerouslabs.opentone.core.lyrics.LyricsRequest
+import com.aerouslabs.opentone.core.lyrics.LyricsResult
+import com.aerouslabs.opentone.core.model.PlaybackState
+import com.aerouslabs.opentone.player.PlaybackConnection
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+@HiltViewModel
+class MainViewModel @Inject constructor(
+    private val settings: Settings,
+    private val playback: PlaybackConnection,
+    private val lyricsRepo: LyricsRepository,
+) : ViewModel() {
+    val settingsReady: StateFlow<Boolean> = settings.ready
+    val themeMode: StateFlow<ThemeMode> = settings.themeMode
+    val onboarded: StateFlow<Boolean> = settings.onboarded
+    val profileName: StateFlow<String?> = settings.profileName
+    val reduceMotion: StateFlow<Boolean> = settings.reduceMotion
+    val floatingLyrics: StateFlow<Boolean> = settings.floatingLyrics
+    val dynamicArtTheme: StateFlow<Boolean> = settings.dynamicArtTheme
+    val incognitoMode: StateFlow<Boolean> = settings.incognitoMode
+    val playbackState: StateFlow<PlaybackState> = playback.state
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), playback.state.value)
+    val positionMs: StateFlow<Long> = playback.position
+
+    private val _currentLyrics = MutableStateFlow<Pair<String?, Lyrics?>>(null to null)
+    val currentLyrics: StateFlow<Pair<String?, Lyrics?>> = _currentLyrics.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            playback.state
+                .map { it.current }
+                .distinctUntilChanged { a, b -> a?.id == b?.id }
+                .collect { track ->
+                    if (track == null) {
+                        _currentLyrics.value = null to null
+                        return@collect
+                    }
+                    val res = withContext(Dispatchers.IO) {
+                        runCatching {
+                            lyricsRepo.lyrics(
+                                LyricsRequest(
+                                    key = track.id.value,
+                                    title = track.title,
+                                    artist = track.artistLine,
+                                    album = track.album?.title,
+                                    durationMs = track.durationMs,
+                                ),
+                            )
+                        }.getOrNull()
+                    }
+                    val loaded = (res as? LyricsResult.Found)?.lyrics
+                    _currentLyrics.value = track.id.value to loaded
+                }
+        }
+    }
+
+    fun completeOnboarding(name: String, genres: Set<String>, artists: Set<String>) {
+        if (name.isNotBlank()) settings.setProfileName(name)
+        settings.setFavoriteGenres(genres)
+        settings.setFavoriteArtists(artists)
+        settings.setOnboarded()
+    }
+
+    fun togglePlayPause() = playback.toggle()
+    fun skipNext() = playback.next()
+    fun skipPrevious() = playback.previous()
+}

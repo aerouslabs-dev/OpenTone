@@ -1,0 +1,14 @@
+{
+  "images": [
+    { "idiom": "universal", "platform": "ios", "size": "1024x1024" }
+  ],
+  "info": { "author": "xcode", "version": 1 },
+  "properties": {
+    "brand": "OpenTone",
+    "palette": {
+      "navy": "#0B1A2E",
+      "teal": "#0CA396",
+      "surface": "#F7F9FA"
+    }
+  }
+}
