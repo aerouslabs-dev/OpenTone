@@ -186,10 +186,6 @@ fun OpenToneAppShell(
 
     val nowPlayingAsked by MainActivity.NowPlayingAsked.collectAsStateWithLifecycle()
     var splashAnimDone by rememberSaveable { mutableStateOf(nowPlayingAsked) }
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(2_200L)
-        splashAnimDone = true
-    }
     val showBootSplash = !splashAnimDone || !settingsReady
     LaunchedEffect(nowPlayingAsked, playback.hasMedia) {
         if (nowPlayingAsked && playback.hasMedia) {
@@ -483,7 +479,7 @@ fun OpenToneAppShell(
 
             AnimatedVisibility(
                 visible = showBootSplash,
-                exit = fadeOut(tween(420, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(300, easing = FastOutSlowInEasing)),
             ) {
                 BootSplashScreen(
                     reduceMotion = reduceMotion,
