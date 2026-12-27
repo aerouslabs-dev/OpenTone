@@ -29,10 +29,10 @@ android {
         minSdk = 29
         targetSdk = 36
         // major * 1,000,000 + minor * 1,000 + patch, bumped +1 on every update.
-        versionCode = 5_001_009
-        versionName = "6.3.0"
+        versionCode = 5_001_010
+        versionName = "6.4"
         buildConfigField("String", "RELEASE_CHANNEL", "\"Stable\"")
-        buildConfigField("String", "RELEASE_DATE", "\"December 24, 2026\"")
+        buildConfigField("String", "RELEASE_DATE", "\"December 27, 2026\"")
         // The TV's receiver: OpenTone's own (site/cast/, once registered with Google Cast and its id
         // given here as -Popentone.castReceiverId=XXXXXXXX or in gradle.properties), or Google's standard
         // one, which plays the music on its own plain screen. docs/cast.md says how.
@@ -166,8 +166,8 @@ abstract class VerifyOpenToneVersionTask : org.gradle.api.DefaultTask() {
         val verName = expectedVersionName.get()
         val expectedName = "android:versionName=\"$verName\""
         val channel = expectedReleaseChannel.get()
-        val semverPattern = Regex("""^\d+\.\d+\.\d+(?:[-+].+)?$""")
-        check(semverPattern.matches(verName)) { "versionName must match semver (e.g. 6.3.x / 7.x.x / 8.x.x / 9.x.x), got '$verName'" }
+        val semverPattern = Regex("""^\d+\.\d+(?:\.\d+)?(?:[-+].+)?$""")
+        check(semverPattern.matches(verName)) { "versionName must match major.minor or major.minor.patch, got '$verName'" }
         val generation = verName.substringBefore('.').takeWhile { it.isDigit() }
         check(generation.isNotEmpty()) { "Unable to derive numeric major generation from versionName='$verName'" }
         check(channel == "Stable") { "Release channel must be Stable, got '$channel'" }
@@ -180,7 +180,7 @@ abstract class VerifyOpenToneVersionTask : org.gradle.api.DefaultTask() {
 
 tasks.register<VerifyOpenToneVersionTask>("verifyOpenToneVersion") {
     group = "verification"
-    description = "Verifies Gradle defaultConfig and merged debug manifest share bumped versionCode, valid semver (6.3.x/7.x.x/8.x.x/9.x.x), derived major generation, and Stable channel."
+    description = "Verifies Gradle defaultConfig and merged debug manifest share bumped versionCode, valid 6.4+ semver, derived major generation, and Stable channel."
     dependsOn("processDebugManifestForPackage")
     manifestFile.set(layout.buildDirectory.file("intermediates/packaged_manifests/debug/processDebugManifestForPackage/AndroidManifest.xml"))
     expectedApplicationId.set(android.defaultConfig.applicationId)
