@@ -245,4 +245,12 @@ class LibraryViewModel @Inject constructor(
     fun playNext(track: Track) = playback.playNext(listOf(track))
 
     fun addToQueue(track: Track) = playback.addToQueue(listOf(track))
+
+    fun undoAddToQueue(track: Track) {
+        val queue = playback.state.value.queue
+        val idx = queue.indexOfLast { it.id == track.id }
+        if (idx >= 0) {
+            playback.remove(idx)
+        }
+    }
 }

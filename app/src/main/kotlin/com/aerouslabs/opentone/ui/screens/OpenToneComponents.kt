@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
@@ -36,7 +37,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +45,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -499,7 +502,7 @@ fun OpenToneTrackRow(
                         add(GlassMenuAction("Play next", Icons.Rounded.PlayArrow, onClick = action))
                     }
                     onAddToQueue?.let { action ->
-                        add(GlassMenuAction("Add to queue", Icons.Rounded.QueueMusic, onClick = action))
+                        add(GlassMenuAction("Add to queue", Icons.AutoMirrored.Rounded.QueueMusic, onClick = action))
                     }
                     onToggleLike?.let { action ->
                         add(
@@ -857,5 +860,144 @@ fun GlassDialog(
                 }
             }
         }
+    }
+}
+
+/**
+ * Wraps [OpenToneTrackRow] with non-destructive horizontal swipe actions:
+ * - Swipe Start -> End: Add to Queue
+ * - Swipe End -> Start: Toggle Like
+ * Always snaps back immediately while providing visual feedback so items remain in the list.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SwipeableTrackRow(
+    track: Track,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    onPlayClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isLiked: Boolean = false,
+    downloadState: TrackDownloadState = TrackDownloadState.NONE,
+    onAddToQueue: (() -> Unit)? = null,
+    onPlayNext: (() -> Unit)? = null,
+    onToggleLike: (() -> Unit)? = null,
+    onToggleDownload: (() -> Unit)? = null,
+    onSwipeQueue: (() -> Unit)? = null,
+    onSwipeLike: (() -> Unit)? = null,
+) {
+    val palette = LocalOpenTonePalette.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
+    val enableStartToEnd = onSwipeQueue != null
+    val enableEndToStart = onSwipeLike != null
+
+    if (!enableStartToEnd && !enableEndToStart) {
+        OpenToneTrackRow(
+            track = track,
+            isCurrent = isCurrent,
+            isPlaying = isPlaying,
+            onPlayClick = onPlayClick,
+            modifier = modifier,
+            isLiked = isLiked,
+            downloadState = downloadState,
+            onAddToQueue = onAddToQueue,
+            onPlayNext = onPlayNext,
+            onToggleLike = onToggleLike,
+            onToggleDownload = onToggleDownload,
+        )
+        return
+    }
+
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> if (onSwipeQueue != null) {
+                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onSwipeQueue()
+                }
+                SwipeToDismissBoxValue.EndToStart -> if (onSwipeLike != null) {
+                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onSwipeLike()
+                }
+                SwipeToDismissBoxValue.Settled -> Unit
+            }
+            false
+        },
+    )
+
+    SwipeToDismissBox(
+        state = dismissState,
+        modifier = modifier,
+        enableDismissFromStartToEnd = enableStartToEnd,
+        enableDismissFromEndToStart = enableEndToStart,
+        backgroundContent = {
+            val dir = dismissState.dismissDirection
+            val bg = when (dir) {
+                SwipeToDismissBoxValue.StartToEnd -> palette.primaryContainer
+                SwipeToDismissBoxValue.EndToStart -> palette.secondaryContainer
+                SwipeToDismissBoxValue.Settled -> Color.Transparent
+            }
+            val align = if (dir == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = bg,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = align,
+                ) {
+                    when (dir) {
+                        SwipeToDismissBoxValue.StartToEnd -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                                contentDescription = "Queue",
+                                tint = palette.onPrimaryContainer,
+                            )
+                            Text(
+                                text = "Queue",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = palette.onPrimaryContainer,
+                            )
+                        }
+                        SwipeToDismissBoxValue.EndToStart -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = if (isLiked) "Unlike" else "Like",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = palette.onSecondaryContainer,
+                            )
+                            Icon(
+                                imageVector = if (isLiked) Icons.Rounded.FavoriteBorder else Icons.Rounded.Favorite,
+                                contentDescription = "Like",
+                                tint = palette.onSecondaryContainer,
+                            )
+                        }
+                        SwipeToDismissBoxValue.Settled -> Unit
+                    }
+                }
+            }
+        },
+    ) {
+        OpenToneTrackRow(
+            track = track,
+            isCurrent = isCurrent,
+            isPlaying = isPlaying,
+            onPlayClick = onPlayClick,
+            isLiked = isLiked,
+            downloadState = downloadState,
+            onAddToQueue = onAddToQueue,
+            onPlayNext = onPlayNext,
+            onToggleLike = onToggleLike,
+            onToggleDownload = onToggleDownload,
+        )
     }
 }
