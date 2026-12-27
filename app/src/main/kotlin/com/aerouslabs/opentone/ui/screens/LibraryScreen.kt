@@ -8,6 +8,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -167,89 +170,139 @@ fun LibraryScreen(
         containerColor = palette.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-            Column(modifier = Modifier.background(palette.background)) {
-                TopAppBar(
-                    title = {
+            // Curved coral wave header matching the v7.0 Library mockup
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(palette.background),
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .matchParentSize(),
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    val wave = Path().apply {
+                        moveTo(0f, 0f)
+                        lineTo(w, 0f)
+                        lineTo(w, h - 18.dp.toPx())
+                        cubicTo(
+                            w * 0.72f, h + 4.dp.toPx(),
+                            w * 0.28f, h - 28.dp.toPx(),
+                            0f, h - 8.dp.toPx(),
+                        )
+                        close()
+                    }
+                    drawPath(wave, color = palette.headerContainer)
+                    drawCircle(
+                        color = Color.White.copy(alpha = if (palette.isDark) 0.05f else 0.14f),
+                        radius = w * 0.34f,
+                        center = androidx.compose.ui.geometry.Offset(w * 0.88f, h * 0.18f),
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(top = 10.dp, bottom = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
                         Text(
                             text = "Library",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = palette.onBackground,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = palette.onHeaderContainer,
                         )
-                    },
-                    actions = {
-                        IconButton(
-                            onClick = { showCreatePlaylist = true },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .bouncyPress(),
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "New playlist", tint = palette.onBackground)
-                        }
-                        IconButton(
-                            onClick = onOpenSettings,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .bouncyPress(),
-                        ) {
-                            Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = palette.onBackground)
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = palette.background,
-                    ),
-                )
-
-                // Clean scrollable text tabs with sliding teal underline indicator (replacing chip pills)
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    items(LibraryTab.entries, key = { it.name }) { tab ->
-                        val selected = state.selectedTab == tab
-                        val activeTint = if (palette.isDark) palette.primary else palette.secondary
-                        val textColor by animateColorAsState(
-                            targetValue = if (selected) activeTint else palette.onSurfaceVariant,
-                            animationSpec = OpenToneMotionTokens.tabSpring(),
-                            label = "libTabColor_${tab.name}",
-                        )
-                        val indicatorWidth by animateDpAsState(
-                            targetValue = if (selected) 26.dp else 0.dp,
-                            animationSpec = OpenToneMotionTokens.tabSpring(),
-                            label = "libTabLine_${tab.name}",
-                        )
-
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .bouncyPress(pressedScale = 0.96f) {
-                                    viewModel.selectTab(tab)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                        ) {
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                ),
-                                color = textColor,
-                                maxLines = 1,
-                            )
-                            Spacer(Modifier.height(5.dp))
-                            Box(
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                onClick = { showCreatePlaylist = true },
+                                shape = CircleShape,
+                                color = palette.headerBadgeContainer,
                                 modifier = Modifier
-                                    .width(indicatorWidth)
-                                    .height(3.dp)
-                                    .clip(CircleShape)
-                                    .background(if (selected) palette.primary else Color.Transparent),
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .size(44.dp)
+                                    .bouncyPress(),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Rounded.Add,
+                                        contentDescription = "New playlist",
+                                        tint = palette.onHeaderContainer,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = onOpenSettings,
+                                shape = CircleShape,
+                                color = palette.headerBadgeContainer,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .size(44.dp)
+                                    .bouncyPress(),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Rounded.Settings,
+                                        contentDescription = "Settings",
+                                        tint = palette.onHeaderContainer,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Pill tabs: selected = near-black charcoal with white ink, unselected = soft white translucent
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        items(LibraryTab.entries, key = { it.name }) { tab ->
+                            val selected = state.selectedTab == tab
+                            val chipBg by animateColorAsState(
+                                targetValue = if (selected) palette.darkPanel else palette.headerBadgeContainer,
+                                animationSpec = OpenToneMotionTokens.tabSpring(),
+                                label = "libTabBg_${tab.name}",
                             )
+                            val chipFg by animateColorAsState(
+                                targetValue = if (selected) palette.onDarkPanel else palette.onHeaderContainer,
+                                animationSpec = OpenToneMotionTokens.tabSpring(),
+                                label = "libTabFg_${tab.name}",
+                            )
+                            Surface(
+                                onClick = { viewModel.selectTab(tab) },
+                                shape = CircleShape,
+                                color = chipBg,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
+                                    .bouncyPress(pressedScale = 0.96f),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                ) {
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                        ),
+                                        color = chipFg,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-                HorizontalDivider(color = palette.outlineVariant)
             }
         },
     ) { padding ->
