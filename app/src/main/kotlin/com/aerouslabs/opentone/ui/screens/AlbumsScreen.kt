@@ -17,10 +17,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.ui.graphics.graphicsLayer
+import com.aerouslabs.opentone.core.designsystem.motion.LiveEqualizerBars
+import com.aerouslabs.opentone.core.designsystem.motion.OpenToneEmptyState
+import com.aerouslabs.opentone.core.designsystem.motion.OpenToneShimmerBox
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -62,6 +70,7 @@ import com.aerouslabs.opentone.ui.viewmodel.LibraryViewModel
  * Dedicated Albums destination modeled closely after the Top Albums + Popular Songs layout
  * (large peeking rounded-square album cards over subtle contour waves + frosted pill song rows).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlbumsScreen(
     onBack: () -> Unit,
@@ -73,6 +82,10 @@ fun AlbumsScreen(
     val explore by exploreViewModel.uiState.collectAsStateWithLifecycle()
     val library by libraryViewModel.uiState.collectAsStateWithLifecycle()
     val palette = LocalOpenTonePalette.current
+    val listState = rememberLazyListState()
+    val headerParallax = remember(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        if (listState.firstVisibleItemIndex == 0) -(listState.firstVisibleItemScrollOffset * 0.25f) else -80f
+    }
 
     val combinedCollections = remember(library.savedAlbums, explore.newAlbums, explore.popularPlaylists) {
         val videoChartRegex = Regex("""\b(?:music\s*videos?|global\s*top\s*music\s*videos?|top\s*music\s*videos?|video\s*charts?|trending\s*videos?|official\s*videos?|shorts)\b""", RegexOption.IGNORE_CASE)
@@ -97,14 +110,16 @@ fun AlbumsScreen(
         (explore.featuredTracks + explore.localTracks).distinctBy { it.id.value }.take(18)
     }
 
-    Box(
+    PullToRefreshBox(
+        isRefreshing = explore.isLoading && songs.isNotEmpty(),
+        onRefresh = exploreViewModel::refresh,
         modifier = modifier
             .fillMaxSize()
             .background(palette.background),
     ) {
-        // Subtle 60Hz-static topographic contour backdrop matching image_c5562c.jpg
+        // Subtle 60Hz-static topographic contour backdrop
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val stroke = if (palette.isDark) Color.White.copy(alpha = 0.035f) else Color(0xFF0B1A2E).copy(alpha = 0.045f)
+            val stroke = palette.outlineVariant.copy(alpha = 0.55f)
             for (i in 0..5) {
                 val yBase = size.height * (0.14f + i * 0.14f)
                 val p = Path().apply {
@@ -120,16 +135,18 @@ fun AlbumsScreen(
         }
 
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding(),
-            contentPadding = PaddingValues(top = 10.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(top = 10.dp, bottom = 148.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "albums_header") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .graphicsLayer { translationY = headerParallax }
                         .padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -141,27 +158,25 @@ fun AlbumsScreen(
                             onClick = onBack,
                             shape = CircleShape,
                             color = palette.surface,
-                            border = BorderStroke(1.dp, palette.outline.copy(alpha = 0.25f)),
+                            border = BorderStroke(1.dp, palette.outlineVariant),
                             modifier = Modifier
-                                .size(38.dp)
-                                .bouncyPress(pressedScale = 0.90f),
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .size(48.dp)
+                                .bouncyPress(pressedScale = 0.94f),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                     contentDescription = "Back",
                                     tint = palette.onBackground,
-                                    modifier = Modifier.size(19.dp),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
                         Column {
                             Text(
                                 text = "Top Albums",
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = (-0.5).sp,
-                                ),
+                                style = MaterialTheme.typography.headlineMedium,
                                 color = palette.onBackground,
                             )
                             Text(
@@ -191,10 +206,10 @@ fun AlbumsScreen(
                                 else -> DetailKind.ALBUM to ""
                             }
                             Surface(
-                                shape = RoundedCornerShape(30.dp),
+                                shape = RoundedCornerShape(20.dp),
                                 color = palette.surface,
-                                shadowElevation = if (palette.isDark) 4.dp else 14.dp,
-                                border = BorderStroke(1.dp, palette.outline.copy(alpha = 0.16f)),
+                                shadowElevation = if (palette.isDark) 4.dp else 12.dp,
+                                border = BorderStroke(1.dp, palette.outlineVariant),
                                 modifier = Modifier
                                     .width(232.dp)
                                     .height(276.dp)
@@ -207,12 +222,12 @@ fun AlbumsScreen(
                                         artwork = entity.artwork,
                                         contentDescription = entity.title,
                                         size = 276.dp,
-                                        shape = RoundedCornerShape(30.dp),
+                                        shape = RoundedCornerShape(20.dp),
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                     Surface(
                                         shape = CircleShape,
-                                        color = Color(0xFF0B1A2E).copy(alpha = 0.82f),
+                                        color = palette.navyPanel.copy(alpha = 0.88f),
                                         modifier = Modifier
                                             .align(Alignment.BottomStart)
                                             .padding(14.dp),
@@ -220,7 +235,7 @@ fun AlbumsScreen(
                                         Text(
                                             text = entity.title,
                                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                            color = Color.White,
+                                            color = palette.onNavyPanel,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -231,28 +246,32 @@ fun AlbumsScreen(
                         }
                     }
                 }
-            } else {
-                item(key = "albums_empty") {
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = palette.surface,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
+            } else if (explore.isLoading) {
+                item(key = "albums_shimmer") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(20.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(Icons.Rounded.Album, contentDescription = null, tint = palette.primary)
-                            Text(
-                                text = "Albums will appear once your music feed finishes loading.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.onSurfaceVariant,
+                        items(3) {
+                            OpenToneShimmerBox(
+                                modifier = Modifier
+                                    .width(232.dp)
+                                    .height(276.dp),
+                                shape = RoundedCornerShape(20.dp),
                             )
                         }
                     }
+                }
+            } else {
+                item(key = "albums_empty") {
+                    OpenToneEmptyState(
+                        title = "No albums loaded yet",
+                        subtitle = "Albums will appear once your music feed finishes loading.",
+                        icon = Icons.Rounded.Album,
+                        actionLabel = "Refresh",
+                        onAction = exploreViewModel::refresh,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
                 }
             }
 
@@ -290,39 +309,38 @@ fun PopularPillTrackRow(
     onMoreClick: (() -> Unit)? = null,
 ) {
     val palette = LocalOpenTonePalette.current
+    val activeTint = if (palette.isDark) palette.primary else palette.secondary
     val pillBg = when {
-        isCurrent -> palette.primary.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
-        palette.isBlackGlass -> Color.White.copy(alpha = 0.06f)
-        palette.isDark -> Color(0xFF122334).copy(alpha = 0.88f)
-        else -> Color.White.copy(alpha = 0.92f)
+        isCurrent -> palette.primaryContainer.copy(alpha = 0.65f)
+        else -> palette.surface
     }
     val pillBorder = when {
         isCurrent -> palette.primary.copy(alpha = 0.45f)
-        palette.isDark -> Color.White.copy(alpha = 0.09f)
-        else -> Color(0xFF0B1A2E).copy(alpha = 0.06f)
+        else -> palette.outlineVariant
     }
 
     Surface(
-        shape = CircleShape,
+        shape = RoundedCornerShape(20.dp),
         color = pillBg,
         border = BorderStroke(1.dp, pillBorder),
-        shadowElevation = if (palette.isDark) 0.dp else 4.dp,
+        shadowElevation = if (palette.isDark) 0.dp else 2.dp,
         modifier = modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 62.dp)
             .padding(horizontal = 20.dp, vertical = 4.dp)
-            .bouncyPress(pressedScale = 0.975f, onClick = onClick),
+            .bouncyPress(pressedScale = 0.96f, onClick = onClick),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 8.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+                .padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TrackArtwork(
                 artwork = track.artwork,
                 contentDescription = track.title,
                 size = 46.dp,
-                shape = CircleShape,
+                shape = RoundedCornerShape(14.dp),
             )
             Spacer(Modifier.width(12.dp))
             Column(
@@ -332,7 +350,7 @@ fun PopularPillTrackRow(
                 Text(
                     text = track.title,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = if (isCurrent) palette.primary else palette.onSurface,
+                    color = if (isCurrent) activeTint else palette.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -352,16 +370,13 @@ fun PopularPillTrackRow(
             if (isCurrent) {
                 Surface(
                     shape = CircleShape,
-                    color = palette.primary,
-                    modifier = Modifier.size(30.dp),
+                    color = palette.primary.copy(alpha = 0.16f),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp),
-                        )
+                    Box(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LiveEqualizerBars(isPlaying = isPlaying, color = activeTint)
                     }
                 }
             } else if (durationLabel != null) {
@@ -374,7 +389,7 @@ fun PopularPillTrackRow(
             if (onMoreClick != null) {
                 IconButton(
                     onClick = onMoreClick,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreHoriz,
