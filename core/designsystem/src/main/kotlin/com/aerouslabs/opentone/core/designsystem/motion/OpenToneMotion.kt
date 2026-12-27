@@ -101,6 +101,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import androidx.compose.foundation.layout.fillMaxSize
 
 val LocalHapticsEnabled = staticCompositionLocalOf { true }
 
@@ -116,8 +117,8 @@ object OpenToneMotionTokens {
     const val SplashDurationMs = 880L
 
     fun <T> pressSpring() = spring<T>(
-        dampingRatio = 0.72f,
-        stiffness = Spring.StiffnessMedium,
+        dampingRatio = 0.56f,
+        stiffness = 520f,
     )
 
     fun <T> bounceSpring() = spring<T>(
@@ -158,7 +159,13 @@ fun rememberEffectiveReduceMotion(userPrefReduceMotion: Boolean): Boolean {
     return userPrefReduceMotion || systemReduced
 }
 
-private fun isSystemMotionReduced(context: Context): Boolean {
+private fun isSystemMotionReduced(context: Context): Boolean = isSystemReducedMotionActive(context)
+
+/**
+ * Returns true if Android system "Remove animations" (ANIMATOR_DURATION_SCALE == 0)
+ * or Battery Saver mode is currently active.
+ */
+fun isSystemReducedMotionActive(context: Context): Boolean {
     val scaleDisabled = runCatching {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }.getOrDefault(false)
@@ -167,6 +174,78 @@ private fun isSystemMotionReduced(context: Context): Boolean {
         pm?.isPowerSaveMode == true
     }.getOrDefault(false)
     return scaleDisabled || powerSaver
+}
+
+/**
+ * Shared element artwork transition modifier wired safely against [LocalSharedTransitionScope]
+ * and [LocalAnimatedVisibilityScope]; no-op when reduced motion is active or outside a NavHost.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+fun Modifier.sharedArtwork(key: String): Modifier = composed {
+    val reduceMotion = LocalReduceMotion.current
+    val sharedScope = LocalSharedTransitionScope.current
+    val animScope = LocalAnimatedVisibilityScope.current
+    if (reduceMotion || sharedScope == null || animScope == null) {
+        this
+    } else {
+        with(sharedScope) {
+            this@composed.sharedElement(
+                sharedContentState = rememberSharedContentState(key = key),
+                animatedVisibilityScope = animScope,
+                boundsTransform = { _, _ -> OpenToneMotionTokens.settleSpring() },
+            )
+        }
+    }
+}
+
+/**
+ * Soft drifting coral ambient shapes rendered behind screens; pauses automatically when
+ * off-screen, backgrounded, in Battery Saver, or when "Remove animations" is enabled.
+ */
+@Composable
+fun DriftingAmbientBlobs(
+    modifier: Modifier = Modifier,
+    intensity: Float = 1f,
+) {
+    val palette = LocalOpenTonePalette.current
+    val shouldAnimate = rememberShouldAnimateLooping(true)
+    val phase = if (shouldAnimate) {
+        val inf = rememberInfiniteTransition(label = "ambientBlobs")
+        inf.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(9_000, easing = LinearEasing), RepeatMode.Restart),
+            label = "ambientPhase",
+        ).value
+    } else {
+        0f
+    }
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val baseAlpha = (if (palette.isDark) 0.08f else 0.11f) * intensity
+        val dx1 = sin(phase) * w * 0.045f
+        val dy1 = cos(phase * 0.9f) * h * 0.025f
+        val dx2 = cos(phase * 0.8f) * w * 0.04f
+        val dy2 = sin(phase) * h * 0.03f
+
+        drawCircle(
+            color = palette.primary.copy(alpha = baseAlpha),
+            radius = w * 0.38f,
+            center = Offset(w * 0.92f + dx1, h * 0.14f + dy1),
+        )
+        drawCircle(
+            color = palette.primary.copy(alpha = baseAlpha * 0.72f),
+            radius = w * 0.32f,
+            center = Offset(w * 0.06f + dx2, h * 0.78f + dy2),
+        )
+        drawCircle(
+            color = palette.decorativeMuted.copy(alpha = baseAlpha * 0.55f),
+            radius = w * 0.22f,
+            center = Offset(w * 0.82f - dx2, h * 0.62f - dy1),
+        )
+    }
 }
 
 /**
@@ -688,10 +767,10 @@ fun Modifier.staggeredEntrance(
             alpha.snapTo(1f)
             offsetY.snapTo(0f)
         } else {
-            val delayMs = (index.coerceAtMost(8) * 32).toLong()
+            val delayMs = (index.coerceAtMost(8) * 38).toLong()
             kotlinx.coroutines.delay(delayMs)
-            launch { alpha.animateTo(1f, tween(240, easing = FastOutSlowInEasing)) }
-            launch { offsetY.animateTo(0f, OpenToneMotionTokens.settleSpring()) }
+            launch { alpha.animateTo(1f, tween(280, easing = FastOutSlowInEasing)) }
+            launch { offsetY.animateTo(0f, OpenToneMotionTokens.bounceSpring()) }
         }
     }
 

@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MotionPhotosOff
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Search
@@ -97,6 +98,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aerouslabs.opentone.BuildConfig
 import com.aerouslabs.opentone.core.data.ThemeMode
 import com.aerouslabs.opentone.core.designsystem.motion.OpenToneSpringSwitch
+import com.aerouslabs.opentone.core.designsystem.motion.isSystemReducedMotionActive
 import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
 import com.aerouslabs.opentone.ui.account.SignInActivity
 import com.aerouslabs.opentone.ui.common.Colophon
@@ -131,6 +133,7 @@ fun OpenToneSettingsScreen(
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
         )
     }
+    val systemReducedMotion = remember(context) { isSystemReducedMotionActive(context) }
     val audioPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         audioGranted = granted || ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
     }
@@ -478,7 +481,7 @@ fun OpenToneSettingsScreen(
             }
 
             // Appearance
-            if (matches("appearance", "theme", "light", "dark", "black", "glass", "auto", "mode", "accent")) {
+            if (matches("appearance", "theme", "light", "dark", "black", "glass", "auto", "mode", "accent", "animation", "motion", "reduce")) {
                 item(key = "appearance_header") {
                     SectionLabel("APPEARANCE")
                 }
@@ -545,6 +548,19 @@ fun OpenToneSettingsScreen(
                                 subtitle = "Adapt player & visualizer palette to active cover art",
                                 checked = state.dynamicArtTheme,
                                 onCheckedChange = viewModel::setDynamicArtTheme,
+                            )
+                            SettingsRowDivider()
+                            SettingsToggleRow(
+                                icon = Icons.Rounded.MotionPhotosOff,
+                                title = "Remove animations",
+                                subtitle = if (systemReducedMotion) {
+                                    "Active from system reduced-motion or Battery Saver"
+                                } else {
+                                    "Disable looping and non-essential motion across the app"
+                                },
+                                checked = state.reduceMotion || systemReducedMotion,
+                                enabled = !systemReducedMotion,
+                                onCheckedChange = viewModel::setReduceMotion,
                             )
                             SettingsRowDivider()
                             SettingsToggleRow(
@@ -887,20 +903,21 @@ private fun SettingsToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     subtitle: String? = null,
+    enabled: Boolean = true,
 ) {
     val palette = LocalOpenTonePalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .clickable { onCheckedChange(!checked) }
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = palette.onSurface,
+            tint = if (enabled) palette.onSurface else palette.onSurfaceVariant,
             modifier = Modifier.size(22.dp),
         )
         Spacer(Modifier.width(14.dp))
@@ -911,7 +928,7 @@ private fun SettingsToggleRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                color = palette.onSurface,
+                color = if (enabled) palette.onSurface else palette.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -926,7 +943,7 @@ private fun SettingsToggleRow(
             }
         }
         Spacer(Modifier.width(8.dp))
-        OpenToneSpringSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        OpenToneSpringSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
 }
 
