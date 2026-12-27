@@ -413,37 +413,51 @@ fun OpenToneAppShell(
                                 popEnterTransition = { fadeIn(tween(220)) + scaleIn(initialScale = 0.98f, animationSpec = tween(220)) },
                                 popExitTransition = { fadeOut(tween(200)) + scaleOut(targetScale = 0.96f, animationSpec = tween(200)) },
                             ) {
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                                 AlbumsScreen(
                                     onBack = { navController.popBackStack() },
                                     onOpenDetail = { kind, id -> navController.navigate(NavRoutes.detail(kind, id)) },
+                                    onOpenSettings = { navController.navigate(NavRoutes.SETTINGS) },
+                                    onOpenLibrary = { navigateTab(NavRoutes.LIBRARY) },
                                 )
+                                }
                             }
                             composable(NavRoutes.QUEUE) {
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                                 QueueScreen(
                                     onOpenNowPlaying = {
                                         navController.navigate(NavRoutes.NOW_PLAYING) { launchSingleTop = true }
                                     },
                                     onGoExplore = { navigateTab(NavRoutes.EXPLORE) },
                                 )
+                                }
                             }
                             composable(NavRoutes.JOURNAL) {
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                                 ListeningJournalScreen(
                                     onBack = { navController.popBackStack() },
                                     onGoDiscover = { navigateTab(NavRoutes.EXPLORE) },
                                 )
+                                }
                             }
                             composable(NavRoutes.EQUALIZER) {
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                                 EqualizerScreen(onBack = { navController.popBackStack() })
+                                }
                             }
                             composable(NavRoutes.SETTINGS) {
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                                 OpenToneSettingsScreen(
                                     onBack = { navController.popBackStack() },
                                     onOpenEqualizer = { navController.navigate(NavRoutes.EQUALIZER) },
                                     onOpenAbout = { navController.navigate(NavRoutes.ABOUT) },
                                 )
+                                }
                             }
                             composable(NavRoutes.ABOUT) {
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                                 AboutScreen(onBack = { navController.popBackStack() })
+                                }
                             }
                             composable(
                                 route = NavRoutes.DETAIL,
@@ -465,11 +479,23 @@ fun OpenToneAppShell(
                                 val kindName = entry.arguments?.getString("kind") ?: DetailKind.PLAYLIST.name
                                 val rawId = Uri.decode(entry.arguments?.getString("id").orEmpty())
                                 val kind = runCatching { DetailKind.valueOf(kindName) }.getOrDefault(DetailKind.PLAYLIST)
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                                 DetailScreen(
                                     kind = kind,
                                     rawId = rawId,
                                     onBack = { navController.popBackStack() },
+                                    onOpenQueue = { navigateTab(NavRoutes.QUEUE) },
+                                    playback = playback,
+                                    isCurrentLiked = isCurrentLiked,
+                                    onOpenNowPlaying = {
+                                        navController.navigate(NavRoutes.NOW_PLAYING) { launchSingleTop = true }
+                                    },
+                                    onTogglePlayPause = mainViewModel::togglePlayPause,
+                                    onToggleCurrentLike = mainViewModel::toggleCurrentLike,
+                                    onSkipNext = mainViewModel::skipNext,
+                                    onSkipPrevious = mainViewModel::skipPrevious,
                                 )
+                                }
                             }
                         }
                     }
