@@ -66,6 +66,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aerouslabs.opentone.core.designsystem.glass.LocalReduceMotion
 import com.aerouslabs.opentone.core.designsystem.motion.AnimatedCountText
+import com.aerouslabs.opentone.core.designsystem.motion.DriftingAmbientBlobs
 import com.aerouslabs.opentone.core.designsystem.motion.FlameFlickerIcon
 import com.aerouslabs.opentone.core.designsystem.motion.OpenToneEmptyState
 import com.aerouslabs.opentone.core.designsystem.motion.staggeredEntrance
@@ -95,13 +96,17 @@ fun ListeningJournalScreen(
         firstLoadStagger = false
     }
 
-    LazyColumn(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(palette.background),
-        contentPadding = PaddingValues(bottom = 148.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        DriftingAmbientBlobs(intensity = 0.65f)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 148.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
         // Teal rounded-bottom streak hero header
         item(key = "journal_hero") {
             Surface(
@@ -415,7 +420,7 @@ fun ListeningJournalScreen(
                                                     Modifier
                                                 },
                                             )
-                                            .clickable(enabled = !day.isFuture) { selectedDay = day },
+                                            .bouncyPress(pressedScale = 0.85f, enabled = !day.isFuture) { selectedDay = day },
                                     )
                                 }
                             }
@@ -513,6 +518,7 @@ fun ListeningJournalScreen(
                 )
             }
         }
+    }
     }
 }
 

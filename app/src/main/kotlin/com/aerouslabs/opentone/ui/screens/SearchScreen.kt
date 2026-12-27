@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,9 +74,11 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.ui.graphics.graphicsLayer
+import com.aerouslabs.opentone.core.designsystem.motion.DriftingAmbientBlobs
 import com.aerouslabs.opentone.core.designsystem.motion.LiveEqualizerBars
 import com.aerouslabs.opentone.core.designsystem.motion.OpenToneEmptyState
 import com.aerouslabs.opentone.core.designsystem.motion.OpenToneShimmerBox
+import com.aerouslabs.opentone.core.designsystem.motion.staggeredEntrance
 import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
 import com.aerouslabs.opentone.core.model.Album
 import com.aerouslabs.opentone.core.model.Artist
@@ -131,13 +134,15 @@ fun SearchScreen(
             .fillMaxSize()
             .background(palette.background),
     ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(bottom = 148.dp),
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            DriftingAmbientBlobs(intensity = 0.6f)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding(),
+                contentPadding = PaddingValues(bottom = 148.dp),
+            ) {
             item(key = "search_header") {
                 Column(
                     modifier = Modifier
@@ -295,7 +300,7 @@ fun SearchScreen(
                             )
                         }
                     }
-                    items(uiState.recentHistory.distinctBy { it.track.id }.take(10), key = { "rec_${it.track.id.value}" }) { entry ->
+                    itemsIndexed(uiState.recentHistory.distinctBy { it.track.id }.take(10), key = { _, entry -> "rec_${entry.track.id.value}" }) { idx, entry ->
                         val track = entry.track
                         SearchResultRow(
                             track = track,
@@ -304,6 +309,7 @@ fun SearchScreen(
                             isDownloaded = track.id.value in uiState.downloadedIds,
                             onClick = { viewModel.onTrackPlayClick(track, uiState.recentHistory.map { it.track }) },
                             onMoreClick = { activeMenuTrack = track },
+                            modifier = Modifier.staggeredEntrance(index = idx),
                         )
                     }
                 }
@@ -370,7 +376,7 @@ fun SearchScreen(
                         )
                     }
 
-                    items(uiState.searchTracks, key = { "tab_search_${it.id.value}" }) { track ->
+                    itemsIndexed(uiState.searchTracks, key = { _, it -> "tab_search_${it.id.value}" }) { idx, track ->
                         SearchResultRow(
                             track = track,
                             isCurrent = uiState.playingTrackId == track.id.value,
@@ -378,10 +384,12 @@ fun SearchScreen(
                             isDownloaded = track.id.value in uiState.downloadedIds,
                             onClick = { viewModel.onTrackPlayClick(track, uiState.searchTracks) },
                             onMoreClick = { activeMenuTrack = track },
+                            modifier = Modifier.staggeredEntrance(index = idx),
                         )
                     }
                 }
             }
+        }
         }
     }
 
@@ -428,6 +436,7 @@ private fun SearchResultRow(
     isDownloaded: Boolean,
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val palette = LocalOpenTonePalette.current
     val activeTint = if (palette.isDark) palette.primary else palette.secondary
@@ -435,7 +444,7 @@ private fun SearchResultRow(
         shape = RoundedCornerShape(20.dp),
         color = if (isCurrent) palette.primaryContainer.copy(alpha = 0.65f) else palette.surface,
         border = BorderStroke(1.dp, if (isCurrent) palette.primary.copy(alpha = 0.45f) else palette.outlineVariant),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 64.dp)
             .padding(horizontal = 20.dp, vertical = 4.dp)

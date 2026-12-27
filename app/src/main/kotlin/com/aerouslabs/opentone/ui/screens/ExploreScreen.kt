@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.aerouslabs.opentone.core.designsystem.motion.DriftingAmbientBlobs
 import com.aerouslabs.opentone.core.designsystem.motion.rememberShouldAnimateLooping
 import com.aerouslabs.opentone.core.designsystem.motion.staggeredEntrance
 import androidx.compose.foundation.shape.CircleShape
@@ -201,6 +202,10 @@ fun ExploreScreen(
         context.startActivity(Intent.createChooser(share, "Share track"))
     }
 
+    val headerParallax = remember(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        if (listState.firstVisibleItemIndex == 0) -(listState.firstVisibleItemScrollOffset * 0.22f) else -120f
+    }
+
     PullToRefreshBox(
         isRefreshing = uiState.isLoading && recentVinylTracks.isNotEmpty(),
         onRefresh = viewModel::refresh,
@@ -208,31 +213,34 @@ fun ExploreScreen(
             .fillMaxSize()
             .background(palette.background),
     ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 160.dp),
-        ) {
-            // Teal rounded-bottom header + overlapping "Your recent Vinyls" cards matching the v6.4 concept
-            item(key = "home_hero_header") {
-                HomeTealHeroSection(
-                    profileName = uiState.profileName,
-                    profileAvatarPath = uiState.profileAvatarPath,
-                    incognitoMode = uiState.incognitoMode,
-                    tracks = recentVinylTracks,
-                    isLoading = uiState.isLoading,
-                    playingTrackId = uiState.playingTrackId,
-                    isPlaying = uiState.isPlaying,
-                    reduceMotion = reduceMotion,
-                    hasHistory = uiState.recentHistory.isNotEmpty(),
-                    onProfileClick = onOpenJournal,
-                    onSettingsClick = onOpenSettings,
-                    onMenuClick = { menuSheetOpen = true },
-                    onJournalClick = onOpenJournal,
-                    onTrackClick = { track -> viewModel.onTrackPlayClick(track, recentVinylTracks) },
-                    onTrackLongMenu = { track -> activeMenuTrack = track },
-                )
-            }
+        Box(modifier = Modifier.fillMaxSize()) {
+            DriftingAmbientBlobs(intensity = 0.65f)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 160.dp),
+            ) {
+                // Teal rounded-bottom header + overlapping "Your recent Vinyls" cards matching the v6.4 concept
+                item(key = "home_hero_header") {
+                    HomeTealHeroSection(
+                        profileName = uiState.profileName,
+                        profileAvatarPath = uiState.profileAvatarPath,
+                        incognitoMode = uiState.incognitoMode,
+                        tracks = recentVinylTracks,
+                        isLoading = uiState.isLoading,
+                        playingTrackId = uiState.playingTrackId,
+                        isPlaying = uiState.isPlaying,
+                        reduceMotion = reduceMotion,
+                        hasHistory = uiState.recentHistory.isNotEmpty(),
+                        parallaxOffset = headerParallax,
+                        onProfileClick = onOpenJournal,
+                        onSettingsClick = onOpenSettings,
+                        onMenuClick = { menuSheetOpen = true },
+                        onJournalClick = onOpenJournal,
+                        onTrackClick = { track -> viewModel.onTrackPlayClick(track, recentVinylTracks) },
+                        onTrackLongMenu = { track -> activeMenuTrack = track },
+                    )
+                }
 
             // Favorite Artists circular row
             if (artistChips.isNotEmpty()) {
@@ -254,7 +262,9 @@ fun ExploreScreen(
                         )
                         IconButton(
                             onClick = { showArtistsInfoDialog = true },
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .bouncyPress(),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Info,
@@ -271,10 +281,11 @@ fun ExploreScreen(
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(artistChips, key = { "fav_artist_${it.name}" }) { chip ->
+                        itemsIndexed(artistChips, key = { _, it -> "fav_artist_${it.name}" }) { idx, chip ->
                             Column(
                                 modifier = Modifier
                                     .width(70.dp)
+                                    .staggeredEntrance(index = idx, enabled = firstLoadStaggered)
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .bouncyPress(pressedScale = 0.92f) {
                                         val target = if (!chip.artistId.isNullOrBlank()) {
@@ -437,6 +448,7 @@ fun ExploreScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -661,6 +673,7 @@ private fun HomeTealHeroSection(
     isPlaying: Boolean,
     reduceMotion: Boolean,
     hasHistory: Boolean,
+    parallaxOffset: Float = 0f,
     onProfileClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onMenuClick: () -> Unit,
@@ -678,7 +691,10 @@ private fun HomeTealHeroSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .matchParentSize()
-                .padding(bottom = 76.dp),
+                .padding(bottom = 76.dp)
+                .graphicsLayer {
+                    translationY = if (reduceMotion) 0f else parallaxOffset
+                },
             shadowElevation = if (palette.isDark) 0.dp else 4.dp,
         ) {}
 

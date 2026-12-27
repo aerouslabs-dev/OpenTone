@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aerouslabs.opentone.core.designsystem.motion.rememberShouldAnimateLooping
 import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -139,25 +140,35 @@ fun BootSplashScreen(
         onFinished()
     }
 
-    val loopTransition = rememberInfiniteTransition(label = "splashLoops")
-    val eqPhase by loopTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(1150, easing = LinearEasing), RepeatMode.Restart),
-        label = "splashEqPhase",
-    )
-    val spinnerAngle by loopTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1050, easing = LinearEasing), RepeatMode.Restart),
-        label = "splashSpinner",
-    )
-    val sparklePulse by loopTransition.animateFloat(
-        initialValue = 0.6f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "splashSparkle",
-    )
+    val animateLoops = rememberShouldAnimateLooping(!reduceMotion)
+    val eqPhase: Float
+    val spinnerAngle: Float
+    val sparklePulse: Float
+    if (animateLoops) {
+        val loopTransition = rememberInfiniteTransition(label = "splashLoops")
+        eqPhase = loopTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(1150, easing = LinearEasing), RepeatMode.Restart),
+            label = "splashEqPhase",
+        ).value
+        spinnerAngle = loopTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(1050, easing = LinearEasing), RepeatMode.Restart),
+            label = "splashSpinner",
+        ).value
+        sparklePulse = loopTransition.animateFloat(
+            initialValue = 0.6f,
+            targetValue = 1.15f,
+            animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "splashSparkle",
+        ).value
+    } else {
+        eqPhase = 0f
+        spinnerAngle = 0f
+        sparklePulse = 1f
+    }
 
     Box(
         modifier = modifier

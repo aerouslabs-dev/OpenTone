@@ -48,8 +48,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.pm.PackageInfoCompat
 import com.aerouslabs.opentone.BuildConfig
 import com.aerouslabs.opentone.R
+import com.aerouslabs.opentone.core.designsystem.motion.DriftingAmbientBlobs
 import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
 import com.aerouslabs.opentone.ui.screens.OpenToneBrandLogo
+import com.aerouslabs.opentone.ui.screens.bouncyPress
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,7 +86,10 @@ fun AboutScreen(
             TopAppBar(
                 title = { Text("About OpenTone") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.bouncyPress(),
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
@@ -98,15 +103,20 @@ fun AboutScreen(
             )
         },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(padding),
         ) {
+            DriftingAmbientBlobs(intensity = 0.45f)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
             Spacer(Modifier.height(8.dp))
             Box(
                 contentAlignment = Alignment.Center,
@@ -212,6 +222,7 @@ fun AboutScreen(
                     .navigationBarsPadding()
                     .padding(start = 8.dp, end = 8.dp, bottom = 24.dp),
             )
+        }
         }
     }
 }

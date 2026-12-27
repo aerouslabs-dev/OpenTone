@@ -97,8 +97,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.aerouslabs.opentone.core.designsystem.glass.LocalReduceMotion
 import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import androidx.compose.foundation.layout.fillMaxSize
@@ -274,8 +279,12 @@ fun rememberShouldAnimateLooping(active: Boolean = true): Boolean {
 }
 
 /**
- * Standard OpenTone press feedback: scales to [pressedScale] (default `0.96f`), adds a soft ripple,
- * bounces back on release, and fires light haptic feedback when enabled.
+ * Standard OpenTone press feedback: scales to [pressedScale] (default `0.96f`), adds subtle alpha
+ * dimming, bounces back on release with spring physics, and fires light haptic feedback when enabled.
+ *
+ * When [onClick] is null (paired with `Surface(onClick)`, `Button`, `IconButton`, `Row.clickable`,
+ * etc.), it observes raw press down/up on [PointerEventPass.Initial] without consuming events so
+ * EVERY clickable container gets crisp press-bounce without breaking ripples or scrolls.
  */
 fun Modifier.opentonePress(
     pressedScale: Float = OpenToneMotionTokens.PressScale,
@@ -287,18 +296,59 @@ fun Modifier.opentonePress(
     val hapticsEnabled = LocalHapticsEnabled.current
     val hapticFeedback = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
-    val isPressed by interaction.collectIsPressedAsState()
+    val interactionPressed by interaction.collectIsPressedAsState()
+    var pointerPressed by remember { mutableStateOf(false) }
+    val isPressed = if (onClick != null) interactionPressed else pointerPressed
 
     val scale by animateFloatAsState(
         targetValue = if (enabled && isPressed && !reduceMotion) pressedScale else 1f,
         animationSpec = OpenToneMotionTokens.pressSpring(),
         label = "otPressScale",
     )
+    val pressAlpha by animateFloatAsState(
+        targetValue = if (enabled && isPressed && !reduceMotion) 0.90f else 1f,
+        animationSpec = tween(durationMillis = if (isPressed) 80 else 160),
+        label = "otPressAlpha",
+    )
+
+    val pointerObserver = if (onClick == null && enabled && !reduceMotion) {
+        Modifier.pointerInput(enabled, reduceMotion, haptic, hapticsEnabled) {
+            val slop = viewConfiguration.touchSlop
+            awaitEachGesture {
+                val down = awaitFirstDown(
+                    requireUnconsumed = false,
+                    pass = PointerEventPass.Initial,
+                )
+                val startPos = down.position
+                pointerPressed = true
+                if (haptic && hapticsEnabled) {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val active = event.changes.any { it.pressed }
+                        val movedTooFar = event.changes.any {
+                            val d = it.position - startPos
+                            hypot(d.x, d.y) > slop * 1.4f
+                        }
+                        if (!active || movedTooFar) break
+                    }
+                } finally {
+                    pointerPressed = false
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
 
     this
+        .then(pointerObserver)
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
+            alpha = pressAlpha
         }
         .then(
             if (onClick != null) {

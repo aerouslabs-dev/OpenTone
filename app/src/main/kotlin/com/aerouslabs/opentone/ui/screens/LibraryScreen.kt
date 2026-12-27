@@ -5,8 +5,15 @@ import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -84,6 +91,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aerouslabs.opentone.core.designsystem.glass.LocalReduceMotion
+import com.aerouslabs.opentone.core.designsystem.motion.DriftingAmbientBlobs
 import com.aerouslabs.opentone.core.designsystem.motion.OpenToneEmptyState
 import com.aerouslabs.opentone.core.designsystem.motion.OpenToneMotionTokens
 import com.aerouslabs.opentone.core.designsystem.motion.OpenToneShimmerBox
@@ -307,26 +316,46 @@ fun LibraryScreen(
         },
     ) { padding ->
         val likedIdSet = remember(state.likedTracks) { state.likedTracks.map { it.id.value }.toSet() }
+        val reduceMotion = LocalReduceMotion.current
 
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 140.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (showShimmer) {
-                items(4) {
-                    OpenToneShimmerBox(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(68.dp),
-                        shape = RoundedCornerShape(20.dp),
-                    )
-                }
-            }
+            DriftingAmbientBlobs(intensity = 0.55f)
+            AnimatedContent(
+                targetState = state.selectedTab,
+                transitionSpec = {
+                    if (reduceMotion) {
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    } else {
+                        val forward = targetState.ordinal >= initialState.ordinal
+                        val dir = if (forward) 1 else -1
+                        (fadeIn(tween(220)) + slideInHorizontally(OpenToneMotionTokens.tabSpring()) { it / 10 * dir }) togetherWith
+                            (fadeOut(tween(150)) + slideOutHorizontally(tween(180)) { -it / 12 * dir })
+                    }
+                },
+                label = "libraryTabSwitch",
+                modifier = Modifier.fillMaxSize(),
+            ) { activeTab ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 140.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (showShimmer) {
+                        items(4) {
+                            OpenToneShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(68.dp),
+                                shape = RoundedCornerShape(20.dp),
+                            )
+                        }
+                    }
 
-            when (state.selectedTab) {
+                    when (activeTab) {
                 LibraryTab.PLAYLISTS -> {
                     item(key = "create_playlist_cta") {
                         Surface(
@@ -1016,6 +1045,8 @@ fun LibraryScreen(
                         }
                     }
                 }
+            }
+        }
             }
         }
     }

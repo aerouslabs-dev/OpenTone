@@ -97,6 +97,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aerouslabs.opentone.BuildConfig
 import com.aerouslabs.opentone.core.data.ThemeMode
+import com.aerouslabs.opentone.core.designsystem.motion.DriftingAmbientBlobs
 import com.aerouslabs.opentone.core.designsystem.motion.OpenToneSpringSwitch
 import com.aerouslabs.opentone.core.designsystem.motion.isSystemReducedMotionActive
 import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
@@ -276,13 +277,17 @@ fun OpenToneSettingsScreen(
             }
         },
     ) { innerPadding ->
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            DriftingAmbientBlobs(intensity = 0.45f)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
             // Profile Card matching Settings mockup (large avatar + coral edit badge + Edit Profile pill)
             if (matches("profile", "name", "avatar", "photo", "artists", "genres")) {
                 item(key = "profile_card") {
@@ -723,6 +728,7 @@ fun OpenToneSettingsScreen(
                     Colophon()
                 }
             }
+        }
         }
     }
 

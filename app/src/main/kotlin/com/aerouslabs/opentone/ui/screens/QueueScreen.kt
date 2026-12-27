@@ -59,8 +59,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aerouslabs.opentone.core.designsystem.motion.DriftingAmbientBlobs
 import com.aerouslabs.opentone.core.designsystem.motion.LocalHapticsEnabled
 import com.aerouslabs.opentone.core.designsystem.motion.OpenToneEmptyState
+import com.aerouslabs.opentone.core.designsystem.motion.staggeredEntrance
 import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
 import com.aerouslabs.opentone.core.model.RepeatMode
 import com.aerouslabs.opentone.ui.viewmodel.QueueViewModel
@@ -155,13 +157,17 @@ fun QueueScreen(
             return@Scaffold
         }
 
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            DriftingAmbientBlobs(intensity = 0.55f)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             pb.current?.let { now ->
                 item(key = "now_header") {
                     Text(
@@ -197,6 +203,7 @@ fun QueueScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .animateItem()
+                                .staggeredEntrance(index = (idx - pb.index - 1).coerceAtLeast(0))
                                 .zIndex(if (isDragging) 1f else 0f)
                                 .graphicsLayer {
                                     if (isDragging) {
@@ -314,6 +321,7 @@ fun QueueScreen(
                     }
                 }
             }
+        }
         }
     }
 }

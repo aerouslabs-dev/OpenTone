@@ -95,6 +95,7 @@ import com.aerouslabs.opentone.core.designsystem.motion.LiveEqualizerBars
 import com.aerouslabs.opentone.core.designsystem.motion.LocalHapticsEnabled
 import com.aerouslabs.opentone.core.designsystem.motion.OpenToneMotionTokens
 import com.aerouslabs.opentone.core.designsystem.motion.opentonePress
+import com.aerouslabs.opentone.core.designsystem.motion.staggeredEntrance
 import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
 import com.aerouslabs.opentone.core.designsystem.theme.Motion
 import com.aerouslabs.opentone.core.model.Artwork
@@ -398,7 +399,7 @@ fun OpenToneTrackRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 64.dp)
-            .clickable(onClick = onPlayClick),
+            .bouncyPress(pressedScale = 0.97f, onClick = onPlayClick),
         shape = RoundedCornerShape(20.dp),
         color = containerColor,
         tonalElevation = if (palette.isDark) 1.dp else 0.dp,
@@ -556,10 +557,11 @@ fun formatDurationMs(ms: Long): String {
  */
 fun Modifier.bouncyPress(
     pressedScale: Float = OpenToneMotionTokens.PressScale,
+    enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
 ): Modifier = opentonePress(
     pressedScale = pressedScale,
-    enabled = true,
+    enabled = enabled,
     haptic = true,
     onClick = onClick,
 )
@@ -730,7 +732,7 @@ fun GlassMenuSheet(
                 }
             }
 
-            actions.forEach { action ->
+            actions.forEachIndexed { idx, action ->
                 val accent = action.tint ?: palette.onSurface
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -738,6 +740,7 @@ fun GlassMenuSheet(
                     border = BorderStroke(1.dp, itemBorder),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .staggeredEntrance(index = idx)
                         .bouncyPress(pressedScale = 0.97f) {
                             onDismiss()
                             action.onClick()
@@ -809,14 +812,35 @@ fun GlassDialog(
     val dialogBg = palette.surfaceContainerLow
     val border = palette.outlineVariant
 
+    val reduceMotion = com.aerouslabs.opentone.core.designsystem.glass.LocalReduceMotion.current
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        val enterScale = remember { androidx.compose.animation.core.Animatable(if (reduceMotion) 1f else 0.92f) }
+        val enterAlpha = remember { androidx.compose.animation.core.Animatable(if (reduceMotion) 1f else 0f) }
+        androidx.compose.runtime.LaunchedEffect(reduceMotion) {
+            if (reduceMotion) {
+                enterAlpha.snapTo(1f)
+                enterScale.snapTo(1f)
+            } else {
+                enterAlpha.animateTo(1f, androidx.compose.animation.core.tween(180))
+            }
+        }
+        androidx.compose.runtime.LaunchedEffect(reduceMotion) {
+            if (!reduceMotion) {
+                enterScale.animateTo(1f, OpenToneMotionTokens.bounceSpring())
+            }
+        }
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 24.dp)
+                .graphicsLayer {
+                    scaleX = enterScale.value
+                    scaleY = enterScale.value
+                    alpha = enterAlpha.value
+                },
             shape = RoundedCornerShape(26.dp),
             color = dialogBg,
             border = BorderStroke(1.dp, border),
