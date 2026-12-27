@@ -1,15 +1,23 @@
 package com.aerouslabs.opentone.ui.screens
 
+import android.graphics.Bitmap
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,15 +27,19 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -42,20 +54,28 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -63,6 +83,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,39 +91,50 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
-import coil3.compose.AsyncImagePainter
-import com.aerouslabs.opentone.core.designsystem.theme.Motion
+import com.aerouslabs.opentone.core.designsystem.glass.LocalReduceMotion
+import com.aerouslabs.opentone.core.designsystem.motion.OpenToneMotionTokens
+import com.aerouslabs.opentone.core.designsystem.motion.rememberShouldAnimateLooping
+import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
 import com.aerouslabs.opentone.ui.viewmodel.ArtistRegion
 import com.aerouslabs.opentone.ui.viewmodel.CuratedArtistItem
 import com.aerouslabs.opentone.ui.viewmodel.OnboardingViewModel
-import java.util.Locale
+import com.aerouslabs.opentone.ui.viewmodel.isValidProfileName
+import java.io.ByteArrayOutputStream
+import kotlin.math.PI
+import kotlin.math.sin
 
 private val DefaultGenres = setOf("Pop", "Indie", "Lo-Fi", "Bollywood")
 
+private enum class PresetAvatar(val label: String) {
+    SUNSET("Sunset Horizon"),
+    CLOUDS("Soft Coral Sky"),
+    WAVE("Soundwave Pulse"),
+    VINYL("Midnight Disc"),
+}
+
 /**
- * 3-step onboarding modeled directly on image_c5681a.jpg in OpenTone's deep-navy & teal palette:
- * Step 0: Floating orbit medallions + centered pill hero
- * Step 1: Live framed card cluster + User Name capture
- * Step 2: Dynamic catalog-backed artist capsules + face-safe portraits
+ * First-launch onboarding & profile setup in strict v7.0 order:
+ * 0: Welcome (orbiting icon medallions + "OpenTone, Simplified" pill)
+ * 1: What's Your Name? (starts empty, 1–30 trimmed chars incl. Bangla/emoji, Continue above keyboard)
+ * 2: Choose Your Profile Picture (large preview, camera badge, 4 original bundled preset avatars, Android Photo Picker, Skip)
+ * 3: Favorite Artists (curated India/Pakistan/Bangladesh + dynamic catalog artists with search)
+ * Persists step + entered values after every step so closing midway resumes seamlessly.
  */
 @Composable
 fun OnboardingScreen(
@@ -110,138 +142,217 @@ fun OnboardingScreen(
     modifier: Modifier = Modifier,
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
+    val palette = LocalOpenTonePalette.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val savedStep by viewModel.savedStep.collectAsStateWithLifecycle()
+    val savedName by viewModel.savedName.collectAsStateWithLifecycle()
+    val savedAvatarPath by viewModel.savedAvatarPath.collectAsStateWithLifecycle()
+    val savedArtists by viewModel.savedArtists.collectAsStateWithLifecycle()
 
-    var step by rememberSaveable { mutableIntStateOf(0) }
-    var name by rememberSaveable { mutableStateOf("") }
-    var selectedArtists by rememberSaveable { mutableStateOf(setOf<String>()) }
+    var step by rememberSaveable { mutableIntStateOf(savedStep.coerceIn(0, 3)) }
+    var name by rememberSaveable { mutableStateOf(savedName.orEmpty()) }
+    var selectedArtists by rememberSaveable { mutableStateOf(savedArtists) }
+    var selectedPreset by rememberSaveable { mutableStateOf<Int?>(null) }
     var activeRegion by rememberSaveable { mutableStateOf(ArtistRegion.ALL) }
     var customArtistQuery by rememberSaveable { mutableStateOf("") }
 
-    val canvasBg = Color(0xFFF6F8FA)
-    val ink = Color(0xFF0B1A2E)
-    val teal = Color(0xFF0CA396)
-    val muted = Color(0xFF516376)
+    LaunchedEffect(savedStep) {
+        if (savedStep in 0..3 && step == 0 && savedStep > 0) step = savedStep
+    }
+    LaunchedEffect(savedName) {
+        if (name.isEmpty() && !savedName.isNullOrBlank()) name = savedName.orEmpty()
+    }
+    LaunchedEffect(savedArtists) {
+        if (selectedArtists.isEmpty() && savedArtists.isNotEmpty()) selectedArtists = savedArtists
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            selectedPreset = null
+            viewModel.persistAvatarUri(uri)
+        }
+    }
+    fun launchPicker() {
+        runCatching {
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            )
+        }
+    }
+
+    fun goToStep(next: Int) {
+        val clamped = next.coerceIn(0, 3)
+        step = clamped
+        viewModel.persistStep(clamped)
+    }
+
+    BackHandler(enabled = step > 0) {
+        goToStep(step - 1)
+    }
+
+    val animateBlobs = rememberShouldAnimateLooping(true)
+    val blobDrift = if (animateBlobs) {
+        val inf = rememberInfiniteTransition(label = "onboardBlobs")
+        inf.animateFloat(
+            initialValue = -8f,
+            targetValue = 8f,
+            animationSpec = infiniteRepeatable(tween(3400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "blobDrift",
+        ).value
+    } else {
+        0f
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(canvasBg)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .background(palette.background),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Full-width 3-segment top progress track + optional back & Skip (image_c5681a.jpg)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                repeat(3) { idx ->
-                    val fillColor by animateColorAsState(
-                        targetValue = if (idx <= step) ink else Color(0xFFD9E1E8),
-                        animationSpec = Motion.snappy(),
-                        label = "seg_$idx",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(3.dp)
-                            .clip(CircleShape)
-                            .background(fillColor),
-                    )
-                }
-            }
+        // Soft coral blush blobs floating gently behind all onboarding steps (zero teal/navy)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val blobAlpha = if (palette.isDark) 0.14f else 0.22f
+            drawCircle(
+                color = palette.primary.copy(alpha = blobAlpha),
+                radius = w * 0.36f,
+                center = Offset(w * 0.94f, h * 0.04f + blobDrift),
+            )
+            drawCircle(
+                color = palette.primary.copy(alpha = blobAlpha * 0.55f),
+                radius = w * 0.24f,
+                center = Offset(w * 0.02f, h * 0.28f - blobDrift * 0.6f),
+            )
+            drawCircle(
+                color = palette.primary.copy(alpha = blobAlpha * 0.85f),
+                radius = w * 0.42f,
+                center = Offset(w * 0.10f, h * 0.96f - blobDrift * 0.7f),
+            )
+            drawCircle(
+                color = palette.primary.copy(alpha = blobAlpha * 0.55f),
+                radius = w * 0.26f,
+                center = Offset(w * 0.96f, h * 0.78f + blobDrift * 0.5f),
+            )
+        }
 
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding(),
+        ) {
+            // Top bar: Back / brand mark on left + Skip on right
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 2.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 if (step > 0) {
-                    Surface(
-                        onClick = { step -= 1 },
+                    IconButton(
+                        onClick = { goToStep(step - 1) },
                         modifier = Modifier
-                            .size(38.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .bouncyPress(),
-                        shape = CircleShape,
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE1E7ED)),
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                contentDescription = "Back",
-                                tint = ink,
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = palette.onBackground,
+                        )
                     }
                 } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(start = 6.dp),
                     ) {
                         OpenToneBrandLogo(
-                            navyColor = ink,
-                            tealColor = teal,
-                            modifier = Modifier.size(22.dp),
+                            navyColor = palette.logoOuter,
+                            tealColor = palette.logoInner,
+                            modifier = Modifier.size(26.dp),
                         )
                         Text(
                             text = "OpenTone",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = (-0.4).sp,
-                            ),
-                            color = ink,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = palette.onBackground,
                         )
                     }
                 }
 
-                TextButton(
-                    onClick = { onComplete(name, DefaultGenres, selectedArtists) },
-                    modifier = Modifier.bouncyPress(),
-                ) {
-                    Text(
-                        text = "Skip",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = muted,
-                    )
+                when (step) {
+                    0 -> Surface(
+                        onClick = { goToStep(1) },
+                        shape = CircleShape,
+                        color = palette.surface.copy(alpha = 0.9f),
+                        border = BorderStroke(1.dp, palette.outlineVariant),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
+                            .bouncyPress(),
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            Text("Skip", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
+                        }
+                    }
+                    2 -> TextButton(
+                        onClick = { goToStep(3) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text("Skip", style = MaterialTheme.typography.labelLarge, color = palette.onSurfaceVariant)
+                    }
+                    3 -> TextButton(
+                        onClick = { onComplete(name.trim(), DefaultGenres, selectedArtists) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text("Skip", style = MaterialTheme.typography.labelLarge, color = palette.onSurfaceVariant)
+                    }
+                    else -> Spacer(Modifier.size(48.dp))
                 }
             }
 
+            // Sliding Step Content
             AnimatedContent(
                 targetState = step,
                 modifier = Modifier.weight(1f),
                 transitionSpec = {
-                    if (targetState > initialState) {
-                        (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 3 } + fadeIn(tween(220))) togetherWith
-                            (slideOutHorizontally(tween(220)) { -it / 4 } + fadeOut(tween(160)))
-                    } else {
-                        (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it / 3 } + fadeIn(tween(220))) togetherWith
-                            (slideOutHorizontally(tween(220)) { it / 4 } + fadeOut(tween(160)))
-                    }
+                    val forward = targetState > initialState
+                    (slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { if (forward) it / 3 else -it / 3 } +
+                        fadeIn(tween(240))) togetherWith
+                        (slideOutHorizontally(tween(220)) { if (forward) -it / 4 else it / 4 } +
+                            fadeOut(tween(180)))
                 },
-                label = "onboardingStepContent",
+                label = "onboardingStep",
             ) { currentStep ->
                 when (currentStep) {
                     0 -> WelcomeOrbitStep(
-                        artistImages = uiState.artistImages,
-                        ink = ink,
-                        teal = teal,
-                        muted = muted,
-                        onNext = { step = 1 },
+                        onNext = { goToStep(1) },
                     )
-                    1 -> UserNameClusterStep(
+                    1 -> NameSetupStep(
                         name = name,
                         onNameChange = { name = it },
-                        artistImages = uiState.artistImages,
-                        ink = ink,
-                        teal = teal,
-                        muted = muted,
-                        onNext = { step = 2 },
+                        onContinue = {
+                            val trimmed = name.trim()
+                            if (isValidProfileName(trimmed)) {
+                                viewModel.persistName(trimmed)
+                                goToStep(2)
+                            }
+                        },
+                    )
+                    2 -> ProfilePictureStep(
+                        avatarPath = savedAvatarPath,
+                        profileName = name,
+                        selectedPresetIndex = selectedPreset,
+                        onPickGallery = ::launchPicker,
+                        onSelectPreset = { idx, preset ->
+                            selectedPreset = idx
+                            val bytes = renderPresetAvatarPng(preset)
+                            viewModel.persistAvatarBytes(bytes)
+                        },
+                        onNext = { goToStep(3) },
                     )
                     else -> {
                         val combined = remember(uiState.customArtists, activeRegion) {
@@ -257,24 +368,56 @@ fun OnboardingScreen(
                             onQueryChange = { customArtistQuery = it },
                             onAddCustom = {
                                 viewModel.addOrSearchArtist(customArtistQuery) { added ->
-                                    selectedArtists = selectedArtists + added
+                                    val next = selectedArtists + added
+                                    selectedArtists = next
+                                    viewModel.persistArtists(next)
                                     customArtistQuery = ""
                                 }
                             },
                             onRegionSelect = { activeRegion = it },
                             onToggleArtist = { artistName ->
-                                selectedArtists = if (selectedArtists.any { it.equals(artistName, ignoreCase = true) }) {
+                                val next = if (selectedArtists.any { it.equals(artistName, ignoreCase = true) }) {
                                     selectedArtists.filterNot { it.equals(artistName, ignoreCase = true) }.toSet()
                                 } else {
                                     selectedArtists + artistName
                                 }
+                                selectedArtists = next
+                                viewModel.persistArtists(next)
                             },
-                            ink = ink,
-                            teal = teal,
-                            muted = muted,
-                            onFinish = { onComplete(name, DefaultGenres, selectedArtists) },
+                            onFinish = { onComplete(name.trim(), DefaultGenres, selectedArtists) },
                         )
                     }
+                }
+            }
+
+            // Sliding Page Dots indicator
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 14.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(4) { idx ->
+                    val active = idx == step
+                    val dotW by animateDpAsState(
+                        targetValue = if (active) 22.dp else 8.dp,
+                        animationSpec = OpenToneMotionTokens.tabSpring(),
+                        label = "onboardDot_$idx",
+                    )
+                    val dotColor by animateColorAsState(
+                        targetValue = if (active) palette.primary else palette.outlineVariant,
+                        animationSpec = tween(220),
+                        label = "onboardDotColor_$idx",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .width(dotW)
+                            .height(8.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
+                    )
                 }
             }
         }
@@ -283,19 +426,21 @@ fun OnboardingScreen(
 
 @Composable
 private fun WelcomeOrbitStep(
-    artistImages: Map<String, String>,
-    ink: Color,
-    teal: Color,
-    muted: Color,
     onNext: () -> Unit,
 ) {
-    val floatAnim = rememberInfiniteTransition(label = "welcomeOrbit")
-    val drift by floatAnim.animateFloat(
-        initialValue = -5f,
-        targetValue = 5f,
-        animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "driftY",
-    )
+    val palette = LocalOpenTonePalette.current
+    val animate = rememberShouldAnimateLooping(true)
+    val drift = if (animate) {
+        val inf = rememberInfiniteTransition(label = "welcomeOrbit")
+        inf.animateFloat(
+            initialValue = -5f,
+            targetValue = 5f,
+            animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "orbitDrift",
+        ).value
+    } else {
+        0f
+    }
 
     Column(
         modifier = Modifier
@@ -304,87 +449,51 @@ private fun WelcomeOrbitStep(
             .padding(horizontal = 24.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Spacer(Modifier.weight(0.3f))
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(330.dp),
+                .height(310.dp),
             contentAlignment = Alignment.Center,
         ) {
-            // Soft radial ambient glow + orbit rings matching image_c5681a.jpg panel 1
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val c = Offset(size.width / 2f, size.height / 2f)
                 drawCircle(
                     brush = Brush.radialGradient(
-                        listOf(Color(0xFFD2F1EE).copy(alpha = 0.72f), Color.Transparent),
+                        listOf(palette.primary.copy(alpha = if (palette.isDark) 0.16f else 0.18f), Color.Transparent),
                         center = c,
-                        radius = size.minDimension * 0.52f,
+                        radius = size.minDimension * 0.50f,
                     ),
                     center = c,
-                    radius = size.minDimension * 0.52f,
+                    radius = size.minDimension * 0.50f,
                 )
                 drawCircle(
-                    color = ink.copy(alpha = 0.08f),
-                    radius = size.minDimension * 0.34f,
+                    color = palette.primary.copy(alpha = 0.28f),
+                    radius = size.minDimension * 0.42f,
                     center = c,
-                    style = Stroke(width = 1.2.dp.toPx()),
+                    style = Stroke(width = 1.4.dp.toPx()),
                 )
                 drawCircle(
-                    color = teal.copy(alpha = 0.14f),
-                    radius = size.minDimension * 0.45f,
+                    color = palette.onBackground.copy(alpha = 0.08f),
+                    radius = size.minDimension * 0.30f,
                     center = c,
                     style = Stroke(width = 1.dp.toPx()),
                 )
             }
 
-            // Orbiting circular portraits (face-safe alignment)
-            PortraitCircle(
-                imageUrl = artistImages["arijit singh"],
-                size = 76.dp,
-                gradient = listOf(ink, teal),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(x = (-32).dp, y = (16 + drift).dp),
-            )
-            PortraitCircle(
-                imageUrl = artistImages["shreya ghoshal"],
-                size = 54.dp,
-                gradient = listOf(Color(0xFF0E7490), Color(0xFF22D3EE)),
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .offset(x = 64.dp, y = (-72 - drift * 0.6f).dp),
-            )
-            PortraitCircle(
-                imageUrl = artistImages["atif aslam"],
-                size = 52.dp,
-                gradient = listOf(Color(0xFF0F766E), teal),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = (-10).dp, y = (58 + drift * 0.5f).dp),
-            )
-            PortraitCircle(
-                imageUrl = artistImages["pritam"],
-                size = 58.dp,
-                gradient = listOf(Color(0xFF1E3A5F), Color(0xFF38BDF8)),
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .offset(x = 12.dp, y = (-34 - drift * 0.5f).dp),
-            )
-            PortraitCircle(
-                imageUrl = artistImages["tahsan"],
-                size = 64.dp,
-                gradient = listOf(Color(0xFF0B1A2E), Color(0xFF0CA396)),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(x = (-18).dp, y = (-26 + drift * 0.7f).dp),
-            )
+            OrbitIconBubble(Icons.Rounded.Headphones, Modifier.align(Alignment.TopCenter).offset(y = (14 + drift).dp))
+            OrbitIconBubble(Icons.Rounded.GraphicEq, Modifier.align(Alignment.CenterStart).offset(x = 12.dp, y = (-34 - drift * 0.5f).dp))
+            OrbitIconBubble(Icons.Rounded.MusicNote, Modifier.align(Alignment.CenterEnd).offset(x = (-12).dp, y = (-34 + drift * 0.5f).dp))
+            OrbitIconBubble(Icons.Rounded.Favorite, Modifier.align(Alignment.BottomStart).offset(x = 40.dp, y = (-26 + drift * 0.6f).dp))
+            OrbitIconBubble(Icons.Rounded.Download, Modifier.align(Alignment.BottomEnd).offset(x = (-40).dp, y = (-26 - drift * 0.6f).dp))
 
-            // Centered pill badge ("OpenTone, Simplified") matching panel 1 of image_c5681a.jpg
             Surface(
                 shape = CircleShape,
-                color = Color.White,
-                shadowElevation = 12.dp,
-                border = BorderStroke(1.dp, Color(0xFFE6EDF2)),
-                modifier = Modifier.graphicsLayer { translationY = drift * 0.3f },
+                color = palette.surface,
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.dp, palette.outlineVariant),
+                modifier = Modifier.graphicsLayer { translationY = drift * 0.25f },
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
@@ -394,28 +503,24 @@ private fun WelcomeOrbitStep(
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = null,
-                        tint = ink,
+                        tint = palette.primary,
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
                         text = "OpenTone, Simplified",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = ink,
+                        color = palette.onSurface,
                     )
                 }
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(14.dp))
 
         Text(
             text = "Pure Sound,\nCrafted For You",
-            style = MaterialTheme.typography.headlineMedium.copy(
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 30.sp,
-                lineHeight = 35.sp,
-            ),
-            color = ink,
+            style = MaterialTheme.typography.headlineLarge,
+            color = palette.onBackground,
             textAlign = TextAlign.Center,
         )
 
@@ -423,31 +528,156 @@ private fun WelcomeOrbitStep(
 
         Text(
             text = "Made by Aerous Labs · Stream lossless audio, live synced lyrics, and mixes tailored to your taste.",
-            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
-            color = muted,
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 8.dp),
         )
 
         Spacer(Modifier.weight(1f))
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
 
-        OnboardingPillCta(label = "Next", ink = ink, onClick = onNext)
-        Spacer(Modifier.height(14.dp))
+        OnboardingActionPill(label = "Next", enabled = true, onClick = onNext)
+        Spacer(Modifier.height(12.dp))
     }
 }
 
 @Composable
-private fun UserNameClusterStep(
+private fun OrbitIconBubble(icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
+    val palette = LocalOpenTonePalette.current
+    Surface(
+        shape = CircleShape,
+        color = palette.surface,
+        shadowElevation = if (palette.isDark) 2.dp else 8.dp,
+        border = BorderStroke(1.dp, palette.outlineVariant),
+        modifier = modifier.size(56.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = palette.onSurface, modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun NameSetupStep(
     name: String,
     onNameChange: (String) -> Unit,
-    artistImages: Map<String, String>,
-    ink: Color,
-    teal: Color,
-    muted: Color,
+    onContinue: () -> Unit,
+) {
+    val palette = LocalOpenTonePalette.current
+    val valid = isValidProfileName(name)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(20.dp))
+
+        OpenToneBrandLogo(
+            navyColor = palette.logoOuter,
+            tealColor = palette.logoInner,
+            modifier = Modifier.size(54.dp),
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "OpenTone",
+            style = MaterialTheme.typography.titleMedium,
+            color = palette.onBackground,
+        )
+
+        Spacer(Modifier.height(32.dp))
+
+        Text(
+            text = "What's Your Name?",
+            style = MaterialTheme.typography.headlineMedium,
+            color = palette.onBackground,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Let's personalize your experience.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+
+        Spacer(Modifier.height(28.dp))
+
+        OutlinedTextField(
+            value = name,
+            onValueChange = { incoming ->
+                if (incoming.codePointCount(0, incoming.length) <= 30) {
+                    onNameChange(incoming)
+                }
+            },
+            label = { Text("Your Name") },
+            placeholder = { Text("Enter your name") },
+            singleLine = true,
+            leadingIcon = {
+                Icon(Icons.Rounded.Person, contentDescription = null, tint = palette.onSurface)
+            },
+            trailingIcon = {
+                if (name.isNotEmpty()) {
+                    IconButton(
+                        onClick = { onNameChange("") },
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear name", tint = palette.onSurfaceVariant)
+                    }
+                }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (valid) onContinue() }),
+            shape = RoundedCornerShape(20.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = palette.primary,
+                unfocusedBorderColor = palette.outlineVariant,
+                focusedContainerColor = palette.surface,
+                unfocusedContainerColor = palette.surface,
+                cursorColor = palette.primary,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "${name.trim().codePointCount(0, name.trim().length)} / 30",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.onSurfaceVariant,
+            modifier = Modifier.align(Alignment.End),
+        )
+
+        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(24.dp))
+
+        OnboardingActionPill(
+            label = "Continue",
+            enabled = valid,
+            onClick = onContinue,
+        )
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun ProfilePictureStep(
+    avatarPath: String?,
+    profileName: String,
+    selectedPresetIndex: Int?,
+    onPickGallery: () -> Unit,
+    onSelectPreset: (Int, PresetAvatar) -> Unit,
     onNext: () -> Unit,
 ) {
-    val greeting = if (name.isBlank()) "Welcome back, Listener" else "Welcome back, ${name.trim()}"
+    val palette = LocalOpenTonePalette.current
+    val reduceMotion = LocalReduceMotion.current
+    val previewScale by animateFloatAsState(
+        targetValue = if (!reduceMotion && (avatarPath != null || selectedPresetIndex != null)) 1.04f else 1f,
+        animationSpec = OpenToneMotionTokens.bounceSpring(),
+        label = "avatarPop",
+    )
 
     Column(
         modifier = Modifier
@@ -456,154 +686,271 @@ private fun UserNameClusterStep(
             .padding(horizontal = 24.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Framed mini-preview stack matching panel 2 of image_c5681a.jpg
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = Color.White.copy(alpha = 0.72f),
-            border = BorderStroke(1.5.dp, Color(0xFFDCE4EC)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp),
+        OpenToneBrandLogo(
+            navyColor = palette.logoOuter,
+            tealColor = palette.logoInner,
+            modifier = Modifier.size(46.dp),
+        )
+        Spacer(Modifier.height(14.dp))
+
+        Text(
+            text = "Choose Your\nProfile Picture",
+            style = MaterialTheme.typography.headlineMedium,
+            color = palette.onBackground,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Pick a picture that represents you.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+
+        Spacer(Modifier.height(24.dp))
+
+        // Large circular preview flanked by 4 original preset avatars
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            Column(
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                PresetAvatarBubble(
+                    preset = PresetAvatar.SUNSET,
+                    selected = selectedPresetIndex == 0,
+                    onClick = { onSelectPreset(0, PresetAvatar.SUNSET) },
+                )
+                PresetAvatarBubble(
+                    preset = PresetAvatar.CLOUDS,
+                    selected = selectedPresetIndex == 1,
+                    onClick = { onSelectPreset(1, PresetAvatar.CLOUDS) },
+                )
+            }
+
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .size(136.dp)
+                    .graphicsLayer {
+                        scaleX = previewScale
+                        scaleY = previewScale
+                    },
+                contentAlignment = Alignment.Center,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color.White,
-                    shadowElevation = 6.dp,
-                    border = BorderStroke(1.dp, Color(0xFFE7EEF4)),
-                    modifier = Modifier.fillMaxWidth(),
+                    shape = CircleShape,
+                    color = palette.primaryContainer,
+                    border = BorderStroke(3.dp, palette.primary.copy(alpha = 0.45f)),
+                    shadowElevation = 10.dp,
+                    modifier = Modifier
+                        .size(128.dp)
+                        .bouncyPress(onClick = onPickGallery),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = teal, modifier = Modifier.size(20.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = greeting,
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "Personalized mixes & Listening Journal",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = muted,
-                            )
-                        }
-                        Surface(shape = CircleShape, color = Color(0xFFD2F1EE)) {
-                            Text(
-                                text = "Live",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = ink,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
-                        }
+                    Box(contentAlignment = Alignment.Center) {
+                        UserProfileAvatar(
+                            avatarPath = avatarPath,
+                            profileName = profileName,
+                            incognitoMode = false,
+                            size = 122.dp,
+                        )
                     }
                 }
-
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color.White,
+                    onClick = onPickGallery,
+                    shape = CircleShape,
+                    color = palette.primary,
+                    border = BorderStroke(2.5.dp, palette.background),
                     shadowElevation = 4.dp,
-                    border = BorderStroke(1.dp, Color(0xFFE7EEF4)),
-                    modifier = Modifier.fillMaxWidth(0.92f),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset(x = (-2).dp, y = (-2).dp)
+                        .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                        .size(40.dp)
+                        .bouncyPress(),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(Icons.Rounded.Lyrics, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = "Synced Lyrics & Dynamic Colors",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = ink,
-                            modifier = Modifier.weight(1f),
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.CameraAlt,
+                            contentDescription = "Choose photo from gallery",
+                            tint = palette.onPrimary,
+                            modifier = Modifier.size(18.dp),
                         )
-                        Surface(shape = CircleShape, color = teal.copy(alpha = 0.16f)) {
-                            Text(
-                                text = "Hi-Res",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = teal,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
-                        }
                     }
                 }
+            }
 
-                Row(
-                    modifier = Modifier.padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    listOf("arijit singh", "atif aslam", "shreya ghoshal", "pritam").forEachIndexed { i, k ->
-                        PortraitCircle(
-                            imageUrl = artistImages[k],
-                            size = if (i == 1 || i == 2) 48.dp else 38.dp,
-                            gradient = listOf(ink, teal),
-                        )
-                    }
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                PresetAvatarBubble(
+                    preset = PresetAvatar.WAVE,
+                    selected = selectedPresetIndex == 2,
+                    onClick = { onSelectPreset(2, PresetAvatar.WAVE) },
+                )
+                PresetAvatarBubble(
+                    preset = PresetAvatar.VINYL,
+                    selected = selectedPresetIndex == 3,
+                    onClick = { onSelectPreset(3, PresetAvatar.VINYL) },
+                )
             }
         }
 
         Spacer(Modifier.height(22.dp))
 
-        Text(
-            text = "What Should We\nCall You?",
-            style = MaterialTheme.typography.headlineMedium.copy(
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 28.sp,
-                lineHeight = 33.sp,
-            ),
-            color = ink,
-            textAlign = TextAlign.Center,
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            text = "Used for your home greeting and Listening Journal milestones.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = muted,
-            textAlign = TextAlign.Center,
-        )
-
-        Spacer(Modifier.height(18.dp))
-
-        OutlinedTextField(
-            value = name,
-            onValueChange = onNameChange,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Enter your name (e.g. Rafi)") },
-            leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, tint = muted) },
-            singleLine = true,
+        Surface(
+            onClick = onPickGallery,
             shape = CircleShape,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color.White,
-                unfocusedContainerColor = Color.White,
-                focusedBorderColor = ink,
-                unfocusedBorderColor = Color(0xFFD6E0E8),
-                focusedTextColor = ink,
-                unfocusedTextColor = ink,
-            ),
-        )
+            color = palette.surface,
+            border = BorderStroke(1.dp, palette.outlineVariant),
+            shadowElevation = if (palette.isDark) 0.dp else 4.dp,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .bouncyPress(),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Rounded.Image, contentDescription = null, tint = palette.onSurface, modifier = Modifier.size(18.dp))
+                Text(
+                    text = "Choose from Gallery",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.onSurface,
+                )
+            }
+        }
 
         Spacer(Modifier.weight(1f))
         Spacer(Modifier.height(22.dp))
 
-        OnboardingPillCta(label = "Next", ink = ink, onClick = onNext)
-        Spacer(Modifier.height(14.dp))
+        OnboardingActionPill(label = "Next", enabled = true, onClick = onNext)
+        Spacer(Modifier.height(12.dp))
     }
+}
+
+@Composable
+private fun PresetAvatarBubble(
+    preset: PresetAvatar,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = LocalOpenTonePalette.current
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1.10f else 1f,
+        animationSpec = OpenToneMotionTokens.bounceSpring(),
+        label = "presetScale_${preset.name}",
+    )
+
+    Box(
+        modifier = Modifier
+            .size(56.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
+            .border(
+                width = if (selected) 2.5.dp else 1.5.dp,
+                color = if (selected) palette.primary else palette.surface,
+                shape = CircleShape,
+            )
+            .bouncyPress(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            when (preset) {
+                PresetAvatar.SUNSET -> {
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFFFF8F85), Color(0xFFFFD6CF), Color(0xFF282026))))
+                    drawCircle(Color(0xFFFFF1E6), radius = size.minDimension * 0.22f, center = Offset(size.width * 0.5f, size.height * 0.54f))
+                    drawRect(Color(0xFF161618), topLeft = Offset(0f, size.height * 0.68f))
+                }
+                PresetAvatar.CLOUDS -> {
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFFFF6F61), Color(0xFFFFB4AC), Color(0xFFF6F2F4))))
+                    drawCircle(Color.White.copy(alpha = 0.72f), radius = size.minDimension * 0.28f, center = Offset(size.width * 0.32f, size.height * 0.68f))
+                    drawCircle(Color.White.copy(alpha = 0.65f), radius = size.minDimension * 0.24f, center = Offset(size.width * 0.68f, size.height * 0.62f))
+                }
+                PresetAvatar.WAVE -> {
+                    drawRect(Brush.linearGradient(listOf(Color(0xFF161618), Color(0xFF421C19))))
+                    val p = Path().apply {
+                        moveTo(0f, size.height * 0.55f)
+                        for (i in 0..8) {
+                            val x = size.width * (i / 8f)
+                            val y = size.height * (0.55f + 0.18f * sin(i * 1.1).toFloat())
+                            lineTo(x, y)
+                        }
+                    }
+                    drawPath(p, color = Color(0xFFFF6F61), style = Stroke(width = 3.5.dp.toPx()))
+                }
+                PresetAvatar.VINYL -> {
+                    drawRect(Color(0xFF161618))
+                    drawCircle(Color.White.copy(alpha = 0.14f), radius = size.minDimension * 0.38f, style = Stroke(1.5.dp.toPx()))
+                    drawCircle(Color(0xFFFF6F61), radius = size.minDimension * 0.18f)
+                    drawCircle(Color(0xFF161618), radius = size.minDimension * 0.06f)
+                }
+            }
+        }
+    }
+}
+
+private fun renderPresetAvatarPng(preset: PresetAvatar): ByteArray {
+    val sz = 256
+    val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp)
+    val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    when (preset) {
+        PresetAvatar.SUNSET -> {
+            p.shader = LinearGradient(0f, 0f, 0f, sz.toFloat(), intArrayOf(0xFFFF8F85.toInt(), 0xFFFFD6CF.toInt(), 0xFF282026.toInt()), null, Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, sz.toFloat(), sz.toFloat(), p)
+            p.shader = null
+            p.color = 0xFFFFF1E6.toInt()
+            c.drawCircle(sz * 0.5f, sz * 0.54f, sz * 0.22f, p)
+            p.color = 0xFF161618.toInt()
+            c.drawRect(0f, sz * 0.68f, sz.toFloat(), sz.toFloat(), p)
+        }
+        PresetAvatar.CLOUDS -> {
+            p.shader = LinearGradient(0f, 0f, 0f, sz.toFloat(), intArrayOf(0xFFFF6F61.toInt(), 0xFFFFB4AC.toInt(), 0xFFF6F2F4.toInt()), null, Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, sz.toFloat(), sz.toFloat(), p)
+            p.shader = null
+            p.color = 0xB8FFFFFF.toInt()
+            c.drawCircle(sz * 0.32f, sz * 0.68f, sz * 0.28f, p)
+            c.drawCircle(sz * 0.68f, sz * 0.62f, sz * 0.24f, p)
+        }
+        PresetAvatar.WAVE -> {
+            p.shader = LinearGradient(0f, 0f, sz.toFloat(), sz.toFloat(), 0xFF161618.toInt(), 0xFF421C19.toInt(), Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, sz.toFloat(), sz.toFloat(), p)
+            p.shader = null
+            p.color = 0xFFFF6F61.toInt()
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 14f
+            p.strokeCap = Paint.Cap.ROUND
+            val path = android.graphics.Path()
+            path.moveTo(0f, sz * 0.55f)
+            for (i in 1..24) {
+                val x = sz * (i / 24f)
+                val y = sz * (0.55f + 0.16f * sin(i / 24f * 2f * PI).toFloat())
+                path.lineTo(x, y)
+            }
+            c.drawPath(path, p)
+        }
+        PresetAvatar.VINYL -> {
+            c.drawColor(0xFF161618.toInt())
+            p.shader = RadialGradient(sz / 2f, sz / 2f, sz * 0.5f, 0xFF282830.toInt(), 0xFF111114.toInt(), Shader.TileMode.CLAMP)
+            c.drawCircle(sz / 2f, sz / 2f, sz * 0.5f, p)
+            p.shader = null
+            p.color = 0x30FFFFFF
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 4f
+            c.drawCircle(sz / 2f, sz / 2f, sz * 0.36f, p)
+            p.style = Paint.Style.FILL
+            p.color = 0xFFFF6F61.toInt()
+            c.drawCircle(sz / 2f, sz / 2f, sz * 0.18f, p)
+            p.color = 0xFF161618.toInt()
+            c.drawCircle(sz / 2f, sz / 2f, sz * 0.06f, p)
+        }
+    }
+    val out = ByteArrayOutputStream()
+    bmp.compress(Bitmap.CompressFormat.PNG, 95, out)
+    bmp.recycle()
+    return out.toByteArray()
 }
 
 @Composable
@@ -617,35 +964,27 @@ private fun FavoriteArtistsStep(
     onAddCustom: () -> Unit,
     onRegionSelect: (ArtistRegion) -> Unit,
     onToggleArtist: (String) -> Unit,
-    ink: Color,
-    teal: Color,
-    muted: Color,
     onFinish: () -> Unit,
 ) {
+    val palette = LocalOpenTonePalette.current
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(horizontal = 20.dp),
     ) {
         Text(
-            text = "Stay Connected to\nYour Artists",
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = 30.sp,
-            ),
-            color = ink,
-            textAlign = TextAlign.Center,
+            text = "Favorite Artists",
+            style = MaterialTheme.typography.headlineMedium,
+            color = palette.onBackground,
+            modifier = Modifier.padding(top = 4.dp),
         )
-        Spacer(Modifier.height(4.dp))
         Text(
-            text = "Pick artists from curated icons & live catalog picks",
+            text = "Pick artists you love to tune your Home feed & autoplay.",
             style = MaterialTheme.typography.bodySmall,
-            color = muted,
-            textAlign = TextAlign.Center,
+            color = palette.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
         )
-
-        Spacer(Modifier.height(12.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -655,247 +994,159 @@ private fun FavoriteArtistsStep(
             OutlinedTextField(
                 value = customArtistQuery,
                 onValueChange = onQueryChange,
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Search or add any artist…") },
+                placeholder = { Text("Add any artist…") },
                 singleLine = true,
                 shape = CircleShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White,
-                    focusedBorderColor = ink,
-                    unfocusedBorderColor = Color(0xFFD6E0E8),
-                    focusedTextColor = ink,
-                    unfocusedTextColor = ink,
-                ),
+                modifier = Modifier.weight(1f),
             )
             Surface(
                 onClick = onAddCustom,
                 shape = CircleShape,
-                color = ink,
+                color = palette.primary,
                 modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .size(48.dp)
                     .bouncyPress(),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Add artist", tint = Color.White)
+                    Icon(Icons.Rounded.Add, contentDescription = "Add artist", tint = palette.onPrimary)
                 }
             }
         }
 
-        Spacer(Modifier.height(10.dp))
-
         LazyRow(
+            contentPadding = PaddingValues(vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = 2.dp),
         ) {
-            items(ArtistRegion.entries) { region ->
-                val selected = region == activeRegion
+            items(ArtistRegion.entries, key = { it.name }) { region ->
+                val selected = activeRegion == region
                 Surface(
                     onClick = { onRegionSelect(region) },
                     shape = CircleShape,
-                    color = if (selected) ink else Color.White,
-                    border = BorderStroke(1.dp, if (selected) ink else Color(0xFFDCE4EC)),
-                    modifier = Modifier.bouncyPress(pressedScale = 0.94f),
+                    color = if (selected) palette.darkPanel else palette.surface,
+                    border = BorderStroke(1.dp, if (selected) palette.darkPanel else palette.outlineVariant),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 40.dp)
+                        .bouncyPress(),
                 ) {
-                    Text(
-                        text = region.label,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (selected) Color.White else ink,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                    )
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Text(
+                            text = region.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) palette.onDarkPanel else palette.onSurface,
+                        )
+                    }
                 }
             }
         }
-
-        Spacer(Modifier.height(10.dp))
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            itemsIndexed(artists, key = { _, a -> "${a.region}_${a.name}" }) { idx, artist ->
+            itemsIndexed(artists, key = { _, a -> a.name }) { _, artist ->
                 val isSelected = selectedArtists.any { it.equals(artist.name, ignoreCase = true) }
-                val imageUrl = artistImages[artist.name.lowercase(Locale.ROOT)]
-                val scale by animateFloatAsState(
-                    targetValue = if (isSelected) 1.04f else 1f,
-                    animationSpec = Motion.snappy(),
-                    label = "artGridScale_$idx",
-                )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .bouncyPress(pressedScale = 0.93f) { onToggleArtist(artist.name) },
+                        .bouncyPress(pressedScale = 0.94f) { onToggleArtist(artist.name) },
                 ) {
-                    // Rounded stadium capsule card matching panel 3 of image_c5681a.jpg with face-safe crop
-                    ArtistCapsuleCard(
-                        artist = artist,
-                        imageUrl = imageUrl,
-                        selected = isSelected,
-                        ink = ink,
-                        teal = teal,
-                    )
-                    Spacer(Modifier.height(6.dp))
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .size(78.dp)
+                                .clip(CircleShape)
+                                .border(
+                                    width = if (isSelected) 3.dp else 1.dp,
+                                    color = if (isSelected) palette.primary else palette.outlineVariant,
+                                    shape = CircleShape,
+                                )
+                                .padding(3.dp),
+                        ) {
+                            ArtistPortraitAvatar(
+                                name = artist.name,
+                                imageUrl = artistImages[artist.name.lowercase()],
+                                size = 72.dp,
+                            )
+                        }
+                        if (isSelected) {
+                            Surface(
+                                shape = CircleShape,
+                                color = palette.primary,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(24.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Rounded.Check,
+                                        contentDescription = "Selected",
+                                        tint = palette.onPrimary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                     Text(
                         text = artist.name,
-                        style = MaterialTheme.typography.labelMedium.copy(
+                        style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         ),
-                        color = ink,
+                        color = palette.onBackground,
+                        textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
                     )
                 }
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-        OnboardingPillCta(
-            label = if (selectedArtists.isEmpty()) "Get Started" else "Get Started (${selectedArtists.size})",
-            ink = ink,
+        Spacer(Modifier.height(10.dp))
+        OnboardingActionPill(
+            label = if (selectedArtists.isEmpty()) "Finish" else "Start Listening (${selectedArtists.size})",
+            enabled = true,
             onClick = onFinish,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
     }
 }
 
 @Composable
-private fun OnboardingPillCta(
+private fun OnboardingActionPill(
     label: String,
-    ink: Color,
+    enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    val palette = LocalOpenTonePalette.current
     Button(
         onClick = onClick,
-        modifier = Modifier
-            .width(210.dp)
-            .height(52.dp)
-            .bouncyPress(),
+        enabled = enabled,
         shape = CircleShape,
-        colors = ButtonDefaults.buttonColors(containerColor = ink, contentColor = Color.White),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = palette.darkPanel,
+            contentColor = palette.onDarkPanel,
+            disabledContainerColor = palette.surfaceContainerHigh,
+            disabledContentColor = palette.onSurfaceVariant,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .bouncyPress(onClick = null),
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp),
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
         )
         Spacer(Modifier.width(8.dp))
-        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(17.dp))
-    }
-}
-
-@Composable
-private fun PortraitCircle(
-    imageUrl: String?,
-    size: Dp,
-    gradient: List<Color>,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        shape = CircleShape,
-        shadowElevation = 6.dp,
-        border = BorderStroke(2.dp, Color.White),
-        modifier = modifier.size(size),
-    ) {
-        PortraitImageBox(imageUrl = imageUrl, contentDescription = null, gradient = gradient)
-    }
-}
-
-@Composable
-private fun ArtistCapsuleCard(
-    artist: CuratedArtistItem,
-    imageUrl: String?,
-    selected: Boolean,
-    ink: Color,
-    teal: Color,
-) {
-    val grad = listOf(Color(artist.accentHexA), Color(artist.accentHexB))
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(108.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            shape = RoundedCornerShape(36.dp),
-            border = BorderStroke(
-                width = if (selected) 2.5.dp else 1.5.dp,
-                color = if (selected) teal else Color.White,
-            ),
-            shadowElevation = if (selected) 8.dp else 3.dp,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            PortraitImageBox(imageUrl = imageUrl, contentDescription = artist.name, gradient = grad)
-        }
-        if (selected) {
-            Surface(
-                modifier = Modifier
-                    .size(26.dp)
-                    .align(Alignment.BottomCenter)
-                    .offset(y = 6.dp),
-                shape = CircleShape,
-                color = ink,
-                border = BorderStroke(2.dp, Color.White),
-                shadowElevation = 4.dp,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = "Selected",
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PortraitImageBox(
-    imageUrl: String?,
-    contentDescription: String?,
-    gradient: List<Color>,
-) {
-    var ok by remember(imageUrl) { mutableStateOf(false) }
-    var err by remember(imageUrl) { mutableStateOf(false) }
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (!imageUrl.isNullOrBlank() && !err) {
-            AsyncImage(
-                model = imageUrl,
-                contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
-                alignment = BiasAlignment(0f, -0.35f),
-                modifier = Modifier.fillMaxSize(),
-                onState = { st ->
-                    when (st) {
-                        is AsyncImagePainter.State.Success -> { ok = true; err = false }
-                        is AsyncImagePainter.State.Error -> { err = true }
-                        else -> Unit
-                    }
-                },
-            )
-        }
-        if (imageUrl.isNullOrBlank() || err || !ok) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Brush.linearGradient(gradient)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Headphones,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.88f),
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
