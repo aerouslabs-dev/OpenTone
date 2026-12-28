@@ -160,6 +160,7 @@ fun NowPlayingScreen(
     val track = state.playback.current
 
     var overflowOpen by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
     var showAddToPlaylist by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
     var showSleepTimerSheet by remember { mutableStateOf(false) }
@@ -801,6 +802,20 @@ fun NowPlayingScreen(
                             modifier = Modifier.size(22.dp),
                         )
                     }
+
+                    IconButton(
+                        onClick = { showShareSheet = true },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .bouncyPress(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = "Share song card",
+                            tint = palette.onSurfaceVariant,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
                 }
 
                 // Compact Live Lyrics preview strip (tap or swipe up opens full synced sheet)
@@ -951,14 +966,9 @@ fun NowPlayingScreen(
         if (track != null) {
             add(
                 GlassMenuAction(
-                    label = "Share",
+                    label = "Share card & link",
                     icon = Icons.Rounded.Share,
-                    onClick = {
-                        val share = Intent(Intent.ACTION_SEND)
-                            .setType("text/plain")
-                            .putExtra(Intent.EXTRA_TEXT, "${track.title} — ${track.artistLine} (via OpenTone)")
-                        context.startActivity(Intent.createChooser(share, "Share track"))
-                    },
+                    onClick = { showShareSheet = true },
                 ),
             )
         }
@@ -970,6 +980,14 @@ fun NowPlayingScreen(
         subtitle = track?.let { it.artistLine.ifBlank { it.album?.title ?: "OpenTone" } },
         actions = moreActions,
     )
+
+    if (showShareSheet && track != null) {
+        ShareCardSheet(
+            track = track,
+            positionMs = state.positionMs,
+            onDismiss = { showShareSheet = false },
+        )
+    }
 
     // Full Live Synced Lyrics & Why This Song Sheet
     if (state.showLyricsSheet) {

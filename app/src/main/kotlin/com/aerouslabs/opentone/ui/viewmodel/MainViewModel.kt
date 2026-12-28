@@ -4,13 +4,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aerouslabs.opentone.core.data.Library
 import com.aerouslabs.opentone.core.data.Settings
+import com.aerouslabs.opentone.core.data.SourceManager
 import com.aerouslabs.opentone.core.data.ThemeMode
 import com.aerouslabs.opentone.core.lyrics.Lyrics
 import com.aerouslabs.opentone.core.lyrics.LyricsRepository
 import com.aerouslabs.opentone.core.lyrics.LyricsRequest
 import com.aerouslabs.opentone.core.lyrics.LyricsResult
+import com.aerouslabs.opentone.core.model.MediaId
+import com.aerouslabs.opentone.core.model.Outcome
 import com.aerouslabs.opentone.core.model.PlaybackState
 import com.aerouslabs.opentone.player.PlaybackConnection
+import com.aerouslabs.opentone.share.SharedSongLink
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -34,6 +38,7 @@ class MainViewModel @Inject constructor(
     private val playback: PlaybackConnection,
     private val lyricsRepo: LyricsRepository,
     private val library: Library,
+    private val sources: SourceManager,
 ) : ViewModel() {
     val settingsReady: StateFlow<Boolean> = settings.ready
     val themeMode: StateFlow<ThemeMode> = settings.themeMode
@@ -105,6 +110,37 @@ class MainViewModel @Inject constructor(
         val track = playback.state.value.current ?: return
         viewModelScope.launch {
             library.setLiked(track, !isCurrentLiked.value)
+        }
+    }
+
+    /**
+     * Resolves an incoming shared song link (`?v=<songId>&t=<seconds>`) and starts playback
+     * immediately, seeking to [SharedSongLink.startSeconds] when provided.
+     */
+    fun openSharedSong(link: SharedSongLink) {
+        viewModelScope.launch(Dispatchers.IO) {
+            playback.connect()
+            val mediaId = MediaId(link.songId)
+            val keyOnly = mediaId.key
+            val src = sources.of(mediaId) ?: sources.primary
+            val localMatch = runCatching {
+                playback.state.value.queue.firstOrNull { it.id.value == link.songId || it.id.key == keyOnly }
+                    ?: library.liked.let { null }
+            }.getOrNull()
+            val resolved = localMatch ?: runCatching {
+                val searched = (src.searchSongs(keyOnly) as? Outcome.Ok)?.value?.items.orEmpty()
+                searched.firstOrNull { it.id.value == link.songId || it.id.key == keyOnly }
+                    ?: searched.firstOrNull()
+            }.getOrNull()
+
+            if (resolved != null) {
+                playback.play(listOf(resolved), 0)
+                val seekSec = link.startSeconds
+                if (seekSec != null && seekSec > 0L) {
+                    kotlinx.coroutines.delay(900L)
+                    playback.seekTo(seekSec * 1_000L)
+                }
+            }
         }
     }
 }
