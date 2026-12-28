@@ -102,6 +102,13 @@ fun SearchScreen(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     var activeMenuTrack by remember { mutableStateOf<Track?>(null) }
+    var firstLoadStaggered by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (firstLoadStaggered) {
+            kotlinx.coroutines.delay(500L)
+            firstLoadStaggered = false
+        }
+    }
     val listState = rememberLazyListState()
     val headerParallax = remember(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
         if (listState.firstVisibleItemIndex == 0) -(listState.firstVisibleItemScrollOffset * 0.2f) else -70f
@@ -309,7 +316,7 @@ fun SearchScreen(
                             isDownloaded = track.id.value in uiState.downloadedIds,
                             onClick = { viewModel.onTrackPlayClick(track, uiState.recentHistory.map { it.track }) },
                             onMoreClick = { activeMenuTrack = track },
-                            modifier = Modifier.staggeredEntrance(index = idx),
+                            modifier = Modifier.staggeredEntrance(index = idx, enabled = firstLoadStaggered),
                         )
                     }
                 }
@@ -384,7 +391,7 @@ fun SearchScreen(
                             isDownloaded = track.id.value in uiState.downloadedIds,
                             onClick = { viewModel.onTrackPlayClick(track, uiState.searchTracks) },
                             onMoreClick = { activeMenuTrack = track },
-                            modifier = Modifier.staggeredEntrance(index = idx),
+                            modifier = Modifier.staggeredEntrance(index = idx, enabled = firstLoadStaggered),
                         )
                     }
                 }

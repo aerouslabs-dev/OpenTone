@@ -77,6 +77,7 @@ class DetailViewModel @Inject constructor(
     val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
     private var loadedAlbum: com.aerouslabs.opentone.core.model.Album? = null
     private var loadedPlaylist: Playlist? = null
+    private var lastLoadedKey: Pair<DetailKind, String>? = null
     private var localPlaylistId: Long? = null
     private var localEntryIds: List<Long> = emptyList()
 
@@ -145,6 +146,11 @@ class DetailViewModel @Inject constructor(
     }
 
     fun load(kind: DetailKind, rawId: String) {
+        val key = kind to rawId
+        if (lastLoadedKey == key && !_uiState.value.isLoading && _uiState.value.errorMessage == null) {
+            return
+        }
+        lastLoadedKey = key
         val handler = CoroutineExceptionHandler { _, t ->
             _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Failed to load details") }
         }
@@ -522,7 +528,7 @@ class DetailViewModel @Inject constructor(
                 append("\n\n$preview")
                 if (state.tracks.size > 8) append("\n… +${state.tracks.size - 8} more")
             }
-            append("\n\nShared via OpenTone 7.0 (Aerous Labs)")
+            append("\n\nShared via OpenTone 7.1.0 (Aerous Labs)")
         }
     }
 }

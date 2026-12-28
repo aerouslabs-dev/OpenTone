@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -15,11 +16,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.CompositionLocalProvider
@@ -185,12 +184,29 @@ fun OpenToneAppShell(
     )
 
     val nowPlayingAsked by MainActivity.NowPlayingAsked.collectAsStateWithLifecycle()
-    var splashAnimDone by rememberSaveable { mutableStateOf(nowPlayingAsked) }
+    val pendingShareLink by com.aerouslabs.opentone.share.ShareLinkBus.pending.collectAsStateWithLifecycle()
+    var splashAnimDone by rememberSaveable { mutableStateOf(nowPlayingAsked || pendingShareLink != null) }
     val showBootSplash = !splashAnimDone || !settingsReady
+    LaunchedEffect(nowPlayingAsked, pendingShareLink) {
+        if (nowPlayingAsked || pendingShareLink != null) {
+            splashAnimDone = true
+        }
+    }
     LaunchedEffect(nowPlayingAsked, playback.hasMedia) {
         if (nowPlayingAsked && playback.hasMedia) {
             splashAnimDone = true
             MainActivity.NowPlayingAsked.value = false
+            navController.navigate(NavRoutes.NOW_PLAYING) {
+                launchSingleTop = true
+            }
+        }
+    }
+    LaunchedEffect(settingsReady, onboarded, pendingShareLink) {
+        val link = pendingShareLink ?: return@LaunchedEffect
+        if (settingsReady && onboarded) {
+            splashAnimDone = true
+            com.aerouslabs.opentone.share.ShareLinkBus.consume()
+            mainViewModel.openSharedSong(link)
             navController.navigate(NavRoutes.NOW_PLAYING) {
                 launchSingleTop = true
             }
@@ -230,7 +246,18 @@ fun OpenToneAppShell(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
-                        if (showBottomBar) {
+                        val easeOut = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+                        AnimatedVisibility(
+                            visible = showBottomBar,
+                            enter = expandVertically(
+                                animationSpec = tween(280, easing = easeOut),
+                                expandFrom = Alignment.Top,
+                            ) + fadeIn(tween(220, easing = easeOut)),
+                            exit = shrinkVertically(
+                                animationSpec = tween(240, easing = easeOut),
+                                shrinkTowards = Alignment.Top,
+                            ) + fadeOut(tween(160)),
+                        ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -249,8 +276,8 @@ fun OpenToneAppShell(
                                 }
                                 AnimatedVisibility(
                                     visible = floatingLyrics && playback.hasMedia && !activeLyric.isNullOrBlank(),
-                                    enter = expandVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy)) + fadeIn(),
-                                    exit = shrinkVertically() + fadeOut(),
+                                    enter = expandVertically(tween(260, easing = easeOut)) + fadeIn(tween(200)),
+                                    exit = shrinkVertically(tween(200, easing = easeOut)) + fadeOut(tween(150)),
                                 ) {
                                     Surface(
                                         onClick = {
@@ -294,13 +321,13 @@ fun OpenToneAppShell(
                                     } else {
                                         null
                                     },
-                                    shadowElevation = if (palette.isDark) 2.dp else 14.dp,
+                                    shadowElevation = if (palette.isDark) 0.dp else 10.dp,
                                 ) {
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         AnimatedVisibility(
                                             visible = showMiniPlayer,
-                                            enter = expandVertically(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-                                            exit = shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(),
+                                            enter = expandVertically(tween(260, easing = easeOut)) + fadeIn(tween(200)),
+                                            exit = shrinkVertically(tween(200, easing = easeOut)) + fadeOut(tween(150)),
                                         ) {
                                             OpenToneMiniPlayer(
                                                 playback = playback,
@@ -329,6 +356,8 @@ fun OpenToneAppShell(
                         }
                     },
                 ) { innerPadding ->
+                    val navEaseOut = remember { CubicBezierEasing(0.2f, 0f, 0f, 1f) }
+                    val backTransitionMs = 300
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -340,17 +369,40 @@ fun OpenToneAppShell(
                             startDestination = NavRoutes.EXPLORE,
                             modifier = Modifier.fillMaxSize(),
                             enterTransition = {
-                                fadeIn(tween(OpenToneMotionTokens.TabTransitionMs)) +
-                                    scaleIn(initialScale = 0.98f, animationSpec = tween(OpenToneMotionTokens.TabTransitionMs))
+                                slideInHorizontally(
+                                    animationSpec = tween(backTransitionMs, easing = navEaseOut),
+                                    initialOffsetX = { fullWidth -> (fullWidth * 0.22f).toInt() },
+                                ) + fadeIn(tween(backTransitionMs, easing = navEaseOut))
                             },
-                            exitTransition = { fadeOut(tween(180)) },
+                            exitTransition = {
+                                slideOutHorizontally(
+                                    animationSpec = tween(backTransitionMs, easing = navEaseOut),
+                                    targetOffsetX = { fullWidth -> -(fullWidth * 0.16f).toInt() },
+                                ) + fadeOut(tween(backTransitionMs, easing = navEaseOut), targetAlpha = 0.85f)
+                            },
                             popEnterTransition = {
-                                fadeIn(tween(OpenToneMotionTokens.TabTransitionMs)) +
-                                    scaleIn(initialScale = 0.98f, animationSpec = tween(OpenToneMotionTokens.TabTransitionMs))
+                                slideInHorizontally(
+                                    animationSpec = tween(backTransitionMs, easing = navEaseOut),
+                                    initialOffsetX = { fullWidth -> -(fullWidth * 0.18f).toInt() },
+                                ) + fadeIn(tween(backTransitionMs, easing = navEaseOut), initialAlpha = 0.80f)
                             },
                             popExitTransition = {
-                                fadeOut(tween(200)) +
-                                    scaleOut(targetScale = 0.96f, animationSpec = tween(200))
+                                slideOutHorizontally(
+                                    animationSpec = tween(backTransitionMs, easing = navEaseOut),
+                                    targetOffsetX = { fullWidth -> fullWidth },
+                                ) + fadeOut(tween(backTransitionMs, easing = navEaseOut), targetAlpha = 0f)
+                            },
+                            predictivePopEnterTransition = {
+                                slideInHorizontally(
+                                    animationSpec = tween(backTransitionMs, easing = navEaseOut),
+                                    initialOffsetX = { fullWidth -> -(fullWidth * 0.18f).toInt() },
+                                ) + fadeIn(tween(backTransitionMs, easing = navEaseOut), initialAlpha = 0.80f)
+                            },
+                            predictivePopExitTransition = {
+                                slideOutHorizontally(
+                                    animationSpec = tween(backTransitionMs, easing = navEaseOut),
+                                    targetOffsetX = { fullWidth -> fullWidth },
+                                ) + fadeOut(tween(backTransitionMs, easing = navEaseOut), targetAlpha = 0f)
                             },
                         ) {
                             composable(NavRoutes.EXPLORE) {
@@ -373,20 +425,7 @@ fun OpenToneAppShell(
                                 )
                                 }
                             }
-                            composable(
-                                route = NavRoutes.NOW_PLAYING,
-                                enterTransition = {
-                                    slideInVertically(OpenToneMotionTokens.settleSpring()) { it / 3 } +
-                                        fadeIn(tween(OpenToneMotionTokens.TransitionDurationMs))
-                                },
-                                exitTransition = {
-                                    slideOutVertically(tween(240)) { it / 3 } + fadeOut(tween(200))
-                                },
-                                popEnterTransition = { fadeIn(tween(220)) },
-                                popExitTransition = {
-                                    slideOutVertically(tween(240)) { it / 3 } + fadeOut(tween(200))
-                                },
-                            ) {
+                            composable(route = NavRoutes.NOW_PLAYING) {
                                 CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                                 NowPlayingScreen(
                                     onBack = { navController.popBackStack() },
@@ -406,13 +445,7 @@ fun OpenToneAppShell(
                                 )
                                 }
                             }
-                            composable(
-                                route = NavRoutes.ALBUMS,
-                                enterTransition = { fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220)) },
-                                exitTransition = { fadeOut(tween(180)) },
-                                popEnterTransition = { fadeIn(tween(220)) + scaleIn(initialScale = 0.98f, animationSpec = tween(220)) },
-                                popExitTransition = { fadeOut(tween(200)) + scaleOut(targetScale = 0.96f, animationSpec = tween(200)) },
-                            ) {
+                            composable(route = NavRoutes.ALBUMS) {
                                 CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                                 AlbumsScreen(
                                     onBack = { navController.popBackStack() },
@@ -465,16 +498,6 @@ fun OpenToneAppShell(
                                     navArgument("kind") { type = NavType.StringType },
                                     navArgument("id") { type = NavType.StringType },
                                 ),
-                                enterTransition = {
-                                    slideInVertically(
-                                        spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
-                                    ) { it / 5 } + scaleIn(initialScale = 0.94f, animationSpec = tween(220)) + fadeIn(tween(200))
-                                },
-                                exitTransition = { fadeOut(tween(150)) },
-                                popEnterTransition = { fadeIn(tween(180)) + scaleIn(initialScale = 0.97f, animationSpec = tween(180)) },
-                                popExitTransition = {
-                                    slideOutVertically(tween(220)) { it / 5 } + scaleOut(targetScale = 0.94f, animationSpec = tween(200)) + fadeOut(tween(180))
-                                },
                             ) { entry ->
                                 val kindName = entry.arguments?.getString("kind") ?: DetailKind.PLAYLIST.name
                                 val rawId = Uri.decode(entry.arguments?.getString("id").orEmpty())
@@ -505,7 +528,10 @@ fun OpenToneAppShell(
 
             AnimatedVisibility(
                 visible = showBootSplash,
-                exit = fadeOut(tween(300, easing = FastOutSlowInEasing)),
+                exit = androidx.compose.animation.scaleOut(
+                    targetScale = 1.07f,
+                    animationSpec = tween(400, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)),
+                ) + fadeOut(tween(400, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))),
             ) {
                 BootSplashScreen(
                     reduceMotion = reduceMotion,

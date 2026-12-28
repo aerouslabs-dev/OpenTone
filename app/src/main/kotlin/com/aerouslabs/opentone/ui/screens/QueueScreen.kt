@@ -83,6 +83,13 @@ fun QueueScreen(
     val rowStepPx = with(LocalDensity.current) { 78.dp.toPx() }
     var draggingIndex by remember { mutableIntStateOf(-1) }
     var dragDeltaY by remember { mutableFloatStateOf(0f) }
+    var firstLoadStaggered by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (firstLoadStaggered) {
+            kotlinx.coroutines.delay(500L)
+            firstLoadStaggered = false
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -203,7 +210,7 @@ fun QueueScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .animateItem()
-                                .staggeredEntrance(index = (idx - pb.index - 1).coerceAtLeast(0))
+                                .staggeredEntrance(index = (idx - pb.index - 1).coerceAtLeast(0), enabled = firstLoadStaggered)
                                 .zIndex(if (isDragging) 1f else 0f)
                                 .graphicsLayer {
                                     if (isDragging) {
