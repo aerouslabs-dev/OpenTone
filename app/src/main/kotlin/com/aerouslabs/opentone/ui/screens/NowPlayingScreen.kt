@@ -1003,6 +1003,7 @@ fun NowPlayingScreen(
             currentTrack = track,
             positionMs = state.positionMs,
             extraTracksPool = state.playback.queue,
+            lyrics = state.lyrics,
             onDismiss = { showStoryStudio = false },
         )
     }

@@ -68,6 +68,11 @@ class MainViewModel @Inject constructor(
         .map { hist -> activeWrappedYear?.let { y -> WrappedCalculator.compute(y, hist) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Non-null ONLY during 5 Dec–10 Jan AND when user has ≥10 eligible songs (30s+ each) in that year. */
+    val eligibleWrappedYear: StateFlow<Int?> = wrappedReport
+        .map { report -> if (report != null && report.isEligible) report.seasonYear else null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val newYearPlaylistTracks: StateFlow<List<com.aerouslabs.opentone.core.model.Track>> = library.history(120)
         .map { hist ->
             val fromHist = hist.map { it.track }.distinctBy { it.id.value }.take(20)

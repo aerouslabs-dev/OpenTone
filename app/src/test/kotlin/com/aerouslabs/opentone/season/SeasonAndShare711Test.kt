@@ -10,6 +10,11 @@ import com.aerouslabs.opentone.share.IncomingLink
 import com.aerouslabs.opentone.share.ShareCardTemplate
 import com.aerouslabs.opentone.share.ShareLink
 import com.aerouslabs.opentone.share.ShareLinkConfig
+import com.aerouslabs.opentone.share.StoryCardForm
+import com.aerouslabs.opentone.share.StoryCropAspect
+import com.aerouslabs.opentone.share.StoryLayoutMode
+import com.aerouslabs.opentone.share.StoryStudioState
+import com.aerouslabs.opentone.share.StoryTab
 import com.aerouslabs.opentone.share.WorkerHealthProbe
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -23,6 +28,9 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 class SeasonAndShare711Test {
+
+    private fun song(id: String, artist: String = "Artist $id", durationMs: Long = 180_000L) =
+        Track(MediaId(id), "Song $id", listOf(ArtistRef(artist)), artwork = Artwork.None, durationMs = durationMs)
 
     @Test
     fun `wrapped window matches all 6 boundary dates strictly`() {
@@ -45,32 +53,56 @@ class SeasonAndShare711Test {
     }
 
     @Test
-    fun `wrapped calculator computes strictly from real history and hides empty stats`() {
+    fun `wrapped eligibility for new user at 0, 9, and 10 distinct 30s+ songs`() {
         val zone = ZoneId.of("UTC")
-        val empty = WrappedCalculator.compute(2026, emptyList(), zone)
-        assertFalse(empty.hasEnoughData)
-        assertNull(empty.totalMinutes)
-        assertNull(empty.topMoodLabel)
-
-        val t1 = Track(MediaId("ytm:a"), "Song A", listOf(ArtistRef("Artist One")), artwork = Artwork.None, durationMs = 180_000L)
-        val t2 = Track(MediaId("ytm:b"), "Song B", listOf(ArtistRef("Artist Two")), artwork = Artwork.None, durationMs = 120_000L)
         val baseMs = ZonedDateTime.of(2026, 12, 10, 22, 0, 0, 0, zone).toInstant().toEpochMilli()
-        val history = listOf(
-            Played(baseMs, t1),
-            Played(baseMs + 300_000L, t1),
-            Played(baseMs + 86_400_000L, t1),
-            Played(baseMs + 86_700_000L, t2),
-            Played(baseMs + 172_800_000L, t2),
+
+        // 0 songs: NOT eligible
+        val zero = WrappedCalculator.compute(2026, emptyList(), zone)
+        assertFalse(zero.isEligible)
+        assertFalse(zero.hasEnoughData)
+        assertEquals(0, zero.eligibleSongCount)
+        assertNull(zero.totalMinutes)
+        assertNull(zero.topMoodLabel)
+
+        // 9 distinct eligible songs (even with extra repeats + short plays <30s): NOT eligible
+        val nineSongs = (1..9).map { i ->
+            Played(baseMs + i * 300_000L, song("ytm:s$i"), playedMs = 30_000L)
+        } + listOf(
+            // Duplicate of song 1 (does not increase distinct count)
+            Played(baseMs + 50_000_000L, song("ytm:s1"), playedMs = 120_000L),
+            // 10th distinct song played for only 29s (does NOT qualify)
+            Played(baseMs + 60_000_000L, song("ytm:short"), playedMs = 29_999L),
+            // Song from previous year (does NOT qualify for 2026)
+            Played(ZonedDateTime.of(2025, 12, 10, 22, 0, 0, 0, zone).toInstant().toEpochMilli(), song("ytm:old"), playedMs = 90_000L),
         )
+        val nine = WrappedCalculator.compute(2026, nineSongs, zone)
+        assertEquals(9, nine.eligibleSongCount)
+        assertFalse(nine.isEligible)
+        assertFalse(nine.hasEnoughData)
+
+        // 10 distinct eligible songs (30s+ each in 2026): ELIGIBLE!
+        val tenSongs = nineSongs + Played(baseMs + 70_000_000L, song("ytm:s10"), playedMs = 30_000L)
+        val ten = WrappedCalculator.compute(2026, tenSongs, zone)
+        assertEquals(10, ten.eligibleSongCount)
+        assertTrue(ten.isEligible)
+        assertTrue(ten.hasEnoughData)
+        assertEquals(11, ten.totalPlays) // 9 + 1 repeat + 1 tenth song (short + wrong-year excluded)
+        assertNotNull(ten.totalMinutes)
+        assertEquals("Dreamer", ten.topMoodLabel)
+        assertTrue((ten.topMoodPercent ?: 0) >= 80)
+    }
+
+    @Test
+    fun `wrapped excludes short legacy rows under 60s without explicit playedMs`() {
+        val zone = ZoneId.of("UTC")
+        val baseMs = ZonedDateTime.of(2026, 12, 10, 14, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val history = (1..9).map { i ->
+            Played(baseMs + i * 300_000L, song("ytm:full$i", durationMs = 180_000L))
+        } + Played(baseMs + 4_000_000L, song("ytm:interlude", durationMs = 40_000L))
         val report = WrappedCalculator.compute(2026, history, zone)
-        assertTrue(report.hasEnoughData)
-        assertEquals(5, report.totalPlays)
-        assertEquals(13L, report.totalMinutes) // (3*3 + 2*2) = 13 min
-        assertEquals(3, report.activeDays)
-        assertEquals("Artist One", report.topArtists.first().name)
-        assertEquals("Song A", report.topSongs.first().track.title)
-        assertEquals("Dreamer", report.topMoodLabel)
-        assertEquals(100, report.topMoodPercent)
+        assertEquals(9, report.eligibleSongCount)
+        assertFalse(report.isEligible)
     }
 
     @Test
@@ -102,7 +134,15 @@ class SeasonAndShare711Test {
     }
 
     @Test
-    fun `shared album link caps online songs and round-trips cleanly`() {
+    fun `shared song and album links decode ytm ids and cap album songs`() {
+        val songUrl = ShareLink.buildUrlFromId("ytm:dQw4w9WgXcQ", startSeconds = 42L, baseUrl = ShareLinkConfig.GITHUB_PAGES_BASE_URL)
+        assertNotNull(songUrl)
+        assertTrue(songUrl!!.contains("v=ytm%3AdQw4w9WgXcQ"))
+        val parsedSong = ShareLink.parseRaw("https", ShareLinkConfig.GITHUB_PAGES_HOST, "/s", "ytm:dQw4w9WgXcQ", "42")
+        assertNotNull(parsedSong)
+        assertEquals("ytm:dQw4w9WgXcQ", parsedSong!!.songId)
+        assertEquals(42L, parsedSong.startSeconds)
+
         val ids = (1..40).map { "ytm:id$it" }
         val url = ShareLink.buildAlbumUrlFromIds("Road Trip", ids)
         assertNotNull(url)
@@ -130,5 +170,27 @@ class SeasonAndShare711Test {
         assertEquals(1, parsed.size)
         assertEquals("Late Night", parsed.first().title)
         assertEquals(2, parsed.first().songIds.size)
+    }
+
+    @Test
+    fun `story studio tools, defaults, and crop ratios match spec`() {
+        assertEquals(
+            listOf("Layout", "Card", "Photo", "Background", "Text"),
+            StoryTab.entries.map { it.label },
+        )
+        assertEquals(
+            listOf("Single", "Fan 2", "Fan 3"),
+            StoryLayoutMode.entries.map { it.label },
+        )
+        assertEquals(
+            listOf("Tall", "Compact"),
+            StoryCardForm.entries.map { it.label },
+        )
+        assertEquals(StoryCardForm.TALL, StoryStudioState().cardForm)
+        assertEquals(StoryLayoutMode.SINGLE, StoryStudioState().layoutMode)
+        assertEquals(
+            listOf("Free", "Original", "1:1", "3:4", "9:16"),
+            StoryCropAspect.entries.map { it.label },
+        )
     }
 }

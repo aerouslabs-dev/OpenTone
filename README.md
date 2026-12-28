@@ -1,41 +1,47 @@
 <h1 align="center">OPENTONE</h1>
 
 <p align="center">
-<b>A music player for Android by Aerous Labs.</b><br>
-Made by Aerous Labs · Maintained by Aerous Labs
+<b>An Open Audio Experience for Android by Aerous Labs.</b><br>
+Maintained &amp; made by Aerous Labs · Developed by Ahnaf Islam Rafi
 </p>
 
 ## Overview
 
-OpenTone (`com.aerouslabs.opentone`) pairs a proven Media3 float-PCM audio engine, parametric/5-band DSP equaliser, bit-perfect USB DAC routing, local MediaStore scanning, and YouTube Music catalogue integration with a Material 3 interface built in Jetpack Compose.
+OpenTone (`com.aerouslabs.opentone`, Generation 7 · `7.1.1`) pairs a Media3 float-PCM audio engine, parametric/5-band DSP equaliser, bit-perfect USB DAC routing, local MediaStore scanning, and YouTube Music catalogue integration with a Material 3 Jetpack Compose UI.
 
 ## Attribution
 
-- **Made by Aerous Labs**
-- **Maintained by Aerous Labs**
+- **Maintained & made by Aerous Labs**
+- **Developed by Ahnaf Islam Rafi**
 
 ## Architecture
 
 | Module | Purpose |
 |---|---|
-| `app` | Hilt DI root, Navigation, ViewModels, and Material 3 Compose UI |
+| `app` | Hilt DI root, Navigation, ViewModels, Share Cards, Story Studio, Wrapped, and Compose UI |
 | `player` | `MediaLibraryService`, Media3 playback engine, `PrecisionAudioSink`, `EqualiserProcessor`, Automix, Downloads |
 | `core:model` | Domain models, `MusicSource`, EQ math & presets |
 | `core:data` | Room 3 database (`opentone.db`), DataStore Preferences (`opentone_settings`, `opentone_equaliser`, `opentone_account`), `SourceManager` |
-| `core:designsystem` | `ThemeTokens` (Light & Dark Material 3 palettes), typography, shapes |
+| `core:designsystem` | `ThemeTokens` (Light, Dark, Black Glass, Automatic), typography (`Russo One` / `Urbanist`), motion tokens |
 | `core:lyrics` | Multi-provider timed lyrics chain and cache |
 | `core:transfer` | M3U, CSV, Spotify/Apple link import, and `OpenToneFile` backup format |
 | `ytmusic` | YouTube Music client & fail-soft parser |
 | `sources:*` | YouTube, local MediaStore, addon protocol, Apple & community artwork |
+| `site/` | Cloudflare Share Worker (`site/cloudflare-worker`) & GitHub Pages (`site/github-pages`) |
 
 ## Building
 
-Requires JDK 17+ and Android SDK (API 37 compileSdk, minSdk 29, targetSdk 36).
+Requires JDK 17+ and Android SDK (`compileSdk 37`, `minSdk 29`, `targetSdk 36`).
 
 ```sh
-./gradlew :ytmusic:test :core:model:test :player:testDebugUnitTest
-./gradlew :app:testDebugUnitTest
+./gradlew :core:designsystem:testDebugUnitTest :app:testDebugUnitTest :app:verifyOpenToneVersion
 ./gradlew :app:assembleDebug
+```
+
+For signed release builds, provide your keystore outside git via `keystore.properties` (git-ignored) or `OPENTONE_KEYSTORE_*` environment variables, then run:
+
+```sh
+./gradlew :app:assembleRelease
 ```
 
 ## Licence

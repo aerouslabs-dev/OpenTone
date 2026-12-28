@@ -52,7 +52,7 @@ data class PlaylistEntry(val entryId: Long, val track: Track)
 
 data class Folder(val id: Long, val name: String)
 
-data class Played(val at: Long, val track: Track)
+data class Played(val at: Long, val track: Track, val playedMs: Long? = null)
 
 /**
  * Everything the listener keeps: liked songs, saved albums and artists, their playlists and

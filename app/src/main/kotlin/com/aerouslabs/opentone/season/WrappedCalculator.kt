@@ -25,6 +25,7 @@ data class WrappedHabitStat(
 data class WrappedReport(
     val seasonYear: Int,
     val totalPlays: Int,
+    val eligibleSongCount: Int,
     val totalMinutes: Long?,
     val activeDays: Int,
     val topArtists: List<WrappedArtistStat>,
@@ -33,15 +34,40 @@ data class WrappedReport(
     val topMoodPercent: Int?,
     val habitSlices: List<WrappedHabitStat>,
 ) {
-    val hasEnoughData: Boolean get() = totalPlays >= 3 && (topSongs.isNotEmpty() || topArtists.isNotEmpty())
+    /**
+     * Wrapped is ONLY visible when the user has played at least [WrappedCalculator.MIN_ELIGIBLE_SONGS]
+     * distinct songs for [WrappedCalculator.MIN_LISTEN_MS] (30 seconds) or more each inside [seasonYear].
+     */
+    val isEligible: Boolean get() = eligibleSongCount >= WrappedCalculator.MIN_ELIGIBLE_SONGS &&
+        (topSongs.isNotEmpty() || topArtists.isNotEmpty())
+
+    val hasEnoughData: Boolean get() = isEligible
 }
 
 /**
  * Computes OpenTone Wrapped strictly from real on-device [Played] history inside [seasonYear].
+ * Eligibility rule: at least 10 distinct songs played for 30 seconds or more each within [seasonYear].
  * Never invents numbers: omits `totalMinutes` if no durations exist, omits `topMoodLabel` if time
- * buckets lack enough signal, and sets `hasEnoughData = false` when fewer than 3 plays exist.
+ * buckets lack enough signal, and hides Wrapped entirely until [WrappedReport.isEligible] is true.
  */
 object WrappedCalculator {
+    const val MIN_ELIGIBLE_SONGS: Int = 10
+    const val MIN_LISTEN_MS: Long = 30_000L
+
+    /**
+     * Checks whether a play counts as "30 seconds or more":
+     * - When explicit `playedMs` is present, requires `playedMs >= 30_000L`.
+     * - For persisted Room rows written by `PlaybackService` (which logs at `min(30s, duration / 2)`),
+     *   a track with `durationMs >= 60_000L` (or unknown duration) is guaranteed to have been listened
+     *   to for at least 30s; tracks shorter than 60s are conservatively excluded unless `playedMs >= 30_000L`.
+     */
+    fun isEligiblePlay(played: Played): Boolean {
+        val explicit = played.playedMs
+        if (explicit != null) return explicit >= MIN_LISTEN_MS
+        val dur = played.track.durationMs ?: return true
+        return dur >= MIN_LISTEN_MS * 2L
+    }
+
     fun compute(
         seasonYear: Int,
         history: List<Played>,
@@ -50,10 +76,14 @@ object WrappedCalculator {
         val inYear = history.filter { played ->
             Instant.ofEpochMilli(played.at).atZone(zone).year == seasonYear
         }
-        if (inYear.isEmpty()) {
+        val eligiblePlays = inYear.filter(::isEligiblePlay)
+        val eligibleSongCount = eligiblePlays.map { it.track.id.value }.distinct().size
+
+        if (eligiblePlays.isEmpty()) {
             return WrappedReport(
                 seasonYear = seasonYear,
                 totalPlays = 0,
+                eligibleSongCount = 0,
                 totalMinutes = null,
                 activeDays = 0,
                 topArtists = emptyList(),
@@ -64,14 +94,14 @@ object WrappedCalculator {
             )
         }
 
-        val totalPlays = inYear.size
-        val durationSumMs = inYear.mapNotNull { it.track.durationMs }.filter { it > 0L }.sum()
+        val totalPlays = eligiblePlays.size
+        val durationSumMs = eligiblePlays.mapNotNull { it.playedMs ?: it.track.durationMs }.filter { it > 0L }.sum()
         val totalMinutes = if (durationSumMs >= 60_000L) durationSumMs / 60_000L else null
-        val activeDays = inYear.map { Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() }.distinct().size
+        val activeDays = eligiblePlays.map { Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() }.distinct().size
 
         // Top 5 artists
         val artistCounts = LinkedHashMap<String, Pair<Int, String?>>()
-        inYear.forEach { p ->
+        eligiblePlays.forEach { p ->
             val primaryArtist = p.track.artists.firstOrNull()?.name?.trim()
                 ?.takeIf { it.isNotBlank() }
                 ?: p.track.artistLine.trim().takeIf { it.isNotBlank() }
@@ -94,7 +124,7 @@ object WrappedCalculator {
             }
 
         // Top 5 songs
-        val songGroups = inYear.groupBy { it.track.id.value }
+        val songGroups = eligiblePlays.groupBy { it.track.id.value }
         val topSongs = songGroups.values
             .sortedByDescending { it.size }
             .take(5)
@@ -104,7 +134,7 @@ object WrappedCalculator {
         var morning = 0
         var afternoon = 0
         var night = 0
-        inYear.forEach { p ->
+        eligiblePlays.forEach { p ->
             val hour = Instant.ofEpochMilli(p.at).atZone(zone).hour
             when (hour) {
                 in 5..11 -> morning++
@@ -140,6 +170,7 @@ object WrappedCalculator {
         return WrappedReport(
             seasonYear = seasonYear,
             totalPlays = totalPlays,
+            eligibleSongCount = eligibleSongCount,
             totalMinutes = totalMinutes,
             activeDays = activeDays,
             topArtists = topArtists,

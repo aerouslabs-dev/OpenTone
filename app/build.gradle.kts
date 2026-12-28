@@ -40,17 +40,28 @@ android {
         resValue("string", "opentone_cast_receiver", providers.gradleProperty("opentone.castReceiverId").orNull ?: "CC1AD845")
     }
     signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
         if (releaseStore != null) {
             create("release") {
                 storeFile = file(releaseStore)
                 storePassword = secret("storePassword", "OPENTONE_KEYSTORE_PASSWORD")
                 keyAlias = secret("keyAlias", "OPENTONE_KEY_ALIAS")
                 keyPassword = secret("keyPassword", "OPENTONE_KEY_PASSWORD")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
     buildTypes {
         debug {
+            // Same package id (com.aerouslabs.opentone) and same release signing key when configured,
+            // so debug and release can install over each other without losing listener data.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             // Not debuggable by default, as in PODIUM: ART compiles it, so shaders and scrolling run
             // as they will for listeners. For a debugger: -Popentone.debuggable=true
             isDebuggable = providers.gradleProperty("opentone.debuggable").orNull == "true"
@@ -174,7 +185,8 @@ abstract class VerifyOpenToneVersionTask : org.gradle.api.DefaultTask() {
         val generation = verName.substringBefore('.').takeWhile { it.isDigit() }
         check(generation.isNotEmpty()) { "Unable to derive numeric major generation from versionName='$verName'" }
         check(channel == "Stable") { "Release channel must be Stable, got '$channel'" }
-        check(expectedPkg in text && expectedCode in text && expectedName in text) {
+        val expectedBasePkg = expectedApplicationId.get()
+        check("package=\"$expectedBasePkg\"" in text && expectedCode in text && expectedName in text) {
             "Version/package mismatch in ${manifest.name}: expected $expectedPkg $expectedCode $expectedName"
         }
         logger.lifecycle("Verified $expectedPkg $expectedCode $expectedName generation=$generation channel=$channel")

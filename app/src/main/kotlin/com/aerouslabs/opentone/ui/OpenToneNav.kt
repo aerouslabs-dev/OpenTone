@@ -186,8 +186,8 @@ fun OpenToneAppShell(
     val wrappedPopupYear by mainViewModel.wrappedPopupYear.collectAsStateWithLifecycle()
     val newYearPopupYear by mainViewModel.newYearPopupYear.collectAsStateWithLifecycle()
     val wrappedReport by mainViewModel.wrappedReport.collectAsStateWithLifecycle()
+    val eligibleWrappedYear by mainViewModel.eligibleWrappedYear.collectAsStateWithLifecycle()
     val newYearTracks by mainViewModel.newYearPlaylistTracks.collectAsStateWithLifecycle()
-    val activeWrappedYear = mainViewModel.activeWrappedYear
     val activeNewYear = mainViewModel.activeNewYear
     var showWrappedOverlay by rememberSaveable { mutableStateOf(false) }
     var showWrappedPrompt by rememberSaveable { mutableStateOf(false) }
@@ -203,11 +203,12 @@ fun OpenToneAppShell(
             splashAnimDone = true
         }
     }
-    LaunchedEffect(settingsReady, onboarded, showBootSplash, activeWrappedYear, wrappedPopupYear, activeNewYear, newYearPopupYear) {
+    LaunchedEffect(settingsReady, onboarded, showBootSplash, eligibleWrappedYear, wrappedPopupYear, activeNewYear, newYearPopupYear) {
         if (!settingsReady || !onboarded || showBootSplash) return@LaunchedEffect
+        val readyWrappedYear = eligibleWrappedYear
         if (activeNewYear != null && newYearPopupYear < activeNewYear) {
             showNewYearDialog = true
-        } else if (activeWrappedYear != null && wrappedPopupYear < activeWrappedYear) {
+        } else if (readyWrappedYear != null && wrappedPopupYear < readyWrappedYear) {
             showWrappedPrompt = true
         }
     }
@@ -444,8 +445,12 @@ fun OpenToneAppShell(
                                     onOpenJournal = { navigateTab(NavRoutes.JOURNAL) },
                                     onOpenAlbums = { navigateTab(NavRoutes.ALBUMS) },
                                     onOpenLibrary = { navigateTab(NavRoutes.LIBRARY) },
-                                    wrappedYear = activeWrappedYear,
-                                    onOpenWrapped = { showWrappedOverlay = true },
+                                    wrappedYear = eligibleWrappedYear,
+                                    onOpenWrapped = {
+                                        if (eligibleWrappedYear != null && wrappedReport?.isEligible == true) {
+                                            showWrappedOverlay = true
+                                        }
+                                    },
                                 )
                                 }
                             }
@@ -501,8 +506,12 @@ fun OpenToneAppShell(
                                 ListeningJournalScreen(
                                     onBack = { navController.popBackStack() },
                                     onGoDiscover = { navigateTab(NavRoutes.EXPLORE) },
-                                    wrappedYear = activeWrappedYear,
-                                    onOpenWrapped = { showWrappedOverlay = true },
+                                    wrappedYear = eligibleWrappedYear,
+                                    onOpenWrapped = {
+                                        if (eligibleWrappedYear != null && wrappedReport?.isEligible == true) {
+                                            showWrappedOverlay = true
+                                        }
+                                    },
                                 )
                                 }
                             }
@@ -572,18 +581,19 @@ fun OpenToneAppShell(
                 )
             }
 
-            if (showWrappedPrompt && activeWrappedYear != null) {
+            val promptWrappedYear = eligibleWrappedYear
+            if (showWrappedPrompt && promptWrappedYear != null) {
                 GlassDialog(
                     onDismissRequest = {
-                        mainViewModel.markWrappedPopupShown(activeWrappedYear)
+                        mainViewModel.markWrappedPopupShown(promptWrappedYear)
                         showWrappedPrompt = false
                     },
-                    title = "Your Wrapped $activeWrappedYear is ready",
+                    title = "Your Wrapped $promptWrappedYear is ready",
                     subtitle = "Explore your real listening stats, top artists, and habits.",
                     confirmButton = {
                         Button(
                             onClick = {
-                                mainViewModel.markWrappedPopupShown(activeWrappedYear)
+                                mainViewModel.markWrappedPopupShown(promptWrappedYear)
                                 showWrappedPrompt = false
                                 showWrappedOverlay = true
                             },
@@ -592,7 +602,7 @@ fun OpenToneAppShell(
                     },
                     dismissButton = {
                         TextButton(onClick = {
-                            mainViewModel.markWrappedPopupShown(activeWrappedYear)
+                            mainViewModel.markWrappedPopupShown(promptWrappedYear)
                             showWrappedPrompt = false
                         }) { Text("Later") }
                     },
@@ -623,11 +633,11 @@ fun OpenToneAppShell(
             }
 
             AnimatedVisibility(
-                visible = showWrappedOverlay && wrappedReport != null,
+                visible = showWrappedOverlay && wrappedReport?.isEligible == true,
                 enter = fadeIn(tween(260)),
                 exit = fadeOut(tween(220)),
             ) {
-                wrappedReport?.let { rep ->
+                wrappedReport?.takeIf { it.isEligible }?.let { rep ->
                     com.aerouslabs.opentone.ui.screens.WrappedStoryOverlay(
                         report = rep,
                         onClose = { showWrappedOverlay = false },

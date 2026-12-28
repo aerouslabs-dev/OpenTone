@@ -43,7 +43,17 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Verified HTTPS App Link for shared OpenTone songs (https://aerouslabs-dev.github.io/s/?v=<id>&t=<sec>) -->
+            <!-- Verified HTTPS App Link for primary Cloudflare Worker (OG previews + deep link) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="opentone-share-worker.opentone-share-worker.workers.dev"
+                    android:pathPrefix="/s" />
+            </intent-filter>
+            <!-- Verified HTTPS App Link for backup GitHub Pages (https://aerouslabs-dev.github.io/s/?v=<id>&t=<sec>) -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

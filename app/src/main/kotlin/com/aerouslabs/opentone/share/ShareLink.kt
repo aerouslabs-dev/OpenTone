@@ -25,10 +25,9 @@ object ShareLinkConfig {
     const val GITHUB_PAGES_BASE_URL: String = "https://$GITHUB_PAGES_HOST"
     const val COMMUNITY_JSON_URL: String = "$GITHUB_PAGES_BASE_URL/community.json"
 
-    // Leave blank when only GitHub Pages is active; plug in your Worker origin (no trailing slash)
-    // to enable primary Worker health-check with automatic fallback to GitHub Pages.
+    // Live Cloudflare Worker primary share host (per-song OG preview + 2s health check fallback).
     @Volatile
-    var primaryWorkerBaseUrl: String = ""
+    var primaryWorkerBaseUrl: String = "https://opentone-share-worker.opentone-share-worker.workers.dev"
 
     const val WORKER_TIMEOUT_MS: Int = 2_000
     const val HEALTH_CACHE_TTL_MS: Long = 5 * 60 * 1_000L // 5 minutes

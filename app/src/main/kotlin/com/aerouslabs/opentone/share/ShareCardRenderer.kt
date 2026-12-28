@@ -246,26 +246,30 @@ object ShareCardRenderer {
             c.drawLine(gx, 0f, gx + 12f, h, grainPaint)
         }
 
-        val pad = w * 0.11f
+        val pad = w * 0.10f
         val artW = w - pad * 2f
-        val artH = h * 0.45f
-        val artRect = RectF(pad, h * 0.07f, pad + artW, h * 0.07f + artH)
+        val artH = h * 0.39f
+        val artRect = RectF(pad, h * 0.055f, pad + artW, h * 0.055f + artH)
         drawRoundedArtwork(c, artRect, w * 0.036f, artwork, p)
 
-        // Real QR code strip replacing the decorative code strip (no Spotify branding)
-        val stripH = h * 0.125f
-        val stripRect = RectF(pad, artRect.bottom - stripH * 0.25f, pad + artW, artRect.bottom + stripH * 0.75f)
-        c.drawRoundRect(stripRect, w * 0.032f, w * 0.032f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
-        val qrSize = (stripRect.height() * 0.80f).toInt().coerceAtLeast(96)
+        // Real QR code strip sitting cleanly BELOW artwork (zero overlap with artwork or title!)
+        val stripTop = artRect.bottom + h * 0.022f
+        val stripH = h * 0.118f
+        val stripRect = RectF(pad, stripTop, pad + artW, stripTop + stripH)
+        c.drawRoundRect(stripRect, w * 0.030f, w * 0.030f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            setShadowLayer(w * 0.014f, 0f, w * 0.005f, Color.argb(26, 22, 22, 24))
+        })
+        val qrSize = (stripRect.height() * 0.78f).toInt().coerceAtLeast(84)
         val qrTarget = linkUrl ?: "https://${ShareLinkConfig.GITHUB_PAGES_HOST}/s"
         val qrBmp = QrCodeGenerator.generate(qrTarget, qrSize, p.darkInk, Color.WHITE)
         if (qrBmp != null) {
             val qPad = (stripRect.height() - qrSize) / 2f
-            val qDst = RectF(stripRect.left + qPad * 1.6f, stripRect.top + qPad, stripRect.left + qPad * 1.6f + qrSize, stripRect.top + qPad + qrSize)
+            val qDst = RectF(stripRect.left + qPad * 1.3f, stripRect.top + qPad, stripRect.left + qPad * 1.3f + qrSize, stripRect.top + qPad + qrSize)
             c.drawBitmap(qrBmp, null, qDst, Paint(Paint.FILTER_BITMAP_FLAG))
             val scanTp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = p.darkInk
-                textSize = w * 0.030f
+                textSize = w * 0.031f
                 typeface = bodyBold
             }
             val subTp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -273,31 +277,46 @@ object ShareCardRenderer {
                 textSize = w * 0.023f
                 typeface = body
             }
-            val tx = qDst.right + w * 0.035f
-            c.drawText("Scan to listen", tx, stripRect.centerY() - w * 0.008f, scanTp)
-            c.drawText(if (linkUrl != null) "Opens in OpenTone" else "OpenTone Music", tx, stripRect.centerY() + w * 0.028f, subTp)
-            drawCrescentMark(c, stripRect.right - w * 0.075f, stripRect.centerY(), w * 0.068f, p.darkInk, p.accent)
+            val tx = qDst.right + w * 0.032f
+            c.drawText("Scan to listen", tx, stripRect.centerY() - w * 0.006f, scanTp)
+            c.drawText(if (linkUrl != null) "Opens in OpenTone" else "OpenTone Music", tx, stripRect.centerY() + w * 0.029f, subTp)
+            drawCrescentMark(c, stripRect.right - w * 0.072f, stripRect.centerY(), w * 0.062f, p.darkInk, p.accent)
         } else {
-            drawInlineBrand(c, stripRect.left + w * 0.05f, stripRect.centerY(), w * 0.062f, p.accent, p.darkInk, heading)
+            drawInlineBrand(c, stripRect.left + w * 0.05f, stripRect.centerY(), w * 0.060f, p.accent, p.darkInk, heading)
         }
 
-        // Song title, artist & heart
-        val metaTop = stripRect.bottom + h * 0.03f
-        drawSongText(c, title, artist, pad, metaTop, artW - w * 0.09f, bodyBold, body, p, alignCenter = false)
-        drawHeartIcon(c, pad + artW - w * 0.035f, metaTop + w * 0.045f, w * 0.030f, p.accent)
+        // Title, Artist & Heart in their own dedicated row measured from exact font metrics
+        val titleTp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = p.darkInk
+            textSize = w * 0.056f
+            typeface = bodyBold
+        }
+        val artistTp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = p.mutedInk
+            textSize = w * 0.036f
+            typeface = body
+        }
+        val metaTop = stripRect.bottom + h * 0.030f
+        val textMaxW = artW - w * 0.095f
+        val titleBaseline = metaTop - titleTp.ascent()
+        val artistBaseline = titleBaseline + titleTp.descent() + h * 0.008f - artistTp.ascent()
+        c.drawText(TextUtils.ellipsize(title, titleTp, textMaxW, TextUtils.TruncateAt.END).toString(), pad, titleBaseline, titleTp)
+        c.drawText(TextUtils.ellipsize(artist, artistTp, textMaxW, TextUtils.TruncateAt.END).toString(), pad, artistBaseline, artistTp)
+        drawHeartIcon(c, pad + artW - w * 0.032f, (metaTop + artistBaseline) * 0.5f, w * 0.028f, p.accent)
 
-        // Progress bar + timestamps
-        val progY = metaTop + h * 0.115f
+        // Progress bar + timestamps cleanly BELOW artist baseline
+        val progY = artistBaseline + artistTp.descent() + h * 0.036f
         val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0.05f, 0.95f) else 0.25f
         drawProgressBar(c, pad, pad + artW, progY, progress, p.darkInk, Color.argb(65, 22, 22, 24), thumbColor = p.darkInk)
-        val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = p.darkInk; textSize = w * 0.025f; typeface = bodyBold }
-        c.drawText(formatMmSs(positionMs), pad, progY + w * 0.045f, timePaint)
-        val durStr = formatMmSs(durationMs)
+        val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = p.darkInk; textSize = w * 0.027f; typeface = bodyBold }
+        val timeBaseline = progY + w * 0.048f
+        c.drawText(formatMmSs(positionMs), pad, timeBaseline, timePaint)
         timePaint.textAlign = Paint.Align.RIGHT
-        c.drawText(durStr, pad + artW, progY + w * 0.045f, timePaint)
+        c.drawText(formatMmSs(durationMs), pad + artW, timeBaseline, timePaint)
 
-        // Transport controls row (accent circle play button — OpenTone palette, NOT Spotify green)
-        drawTransportRow(c, w * 0.5f, progY + h * 0.088f, w * 0.068f, p.darkInk, p.accent, p.onAccent, isPausedIcon = false)
+        // Transport controls row cleanly centered below timestamps
+        val transportY = (timeBaseline + h * 0.068f).coerceAtMost(h * 0.915f)
+        drawTransportRow(c, w * 0.5f, transportY, w * 0.064f, p.darkInk, p.accent, p.onAccent, isPausedIcon = false)
     }
 
     /** Template 6: Dark textured wood plaque with top NOW PLAYING + OpenTone logo + glowing bar. */
@@ -700,11 +719,7 @@ object ShareCardRenderer {
         val file = File(folder, fileName)
         FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val bodyText = buildString {
-            append(message)
-            append("\n$title — $artist")
-            if (!linkUrl.isNullOrBlank()) append("\n$linkUrl")
-        }
+        val bodyText = buildShareText(message, title, artist, linkUrl)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
@@ -713,7 +728,29 @@ object ShareCardRenderer {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(
-            Intent.createChooser(send, "Share \"$title\"").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            Intent.createChooser(send, "Send card: \"$title\"").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
         )
+    }
+
+    /** Text-only share intent so Messenger, WhatsApp, Telegram, etc. generate a tappable OG link preview. */
+    fun shareLinkOnly(
+        context: Context,
+        message: String,
+        title: String,
+        artist: String,
+        linkUrl: String,
+    ) {
+        val bodyText = buildShareText(message, title, artist, linkUrl)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, bodyText)
+        }
+        context.startActivity(Intent.createChooser(send, "Send link: \"$title\""))
+    }
+
+    fun buildShareText(message: String, title: String, artist: String, linkUrl: String?): String = buildString {
+        append(message.trim().ifEmpty { ShareCardMessages.presets.first() })
+        append("\n$title — $artist")
+        if (!linkUrl.isNullOrBlank()) append("\n$linkUrl")
     }
 }
