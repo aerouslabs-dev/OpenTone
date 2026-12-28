@@ -110,6 +110,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aerouslabs.opentone.core.designsystem.glass.LocalReduceMotion
 import com.aerouslabs.opentone.core.designsystem.motion.OpenToneMotionTokens
 import com.aerouslabs.opentone.core.designsystem.motion.rememberShouldAnimateLooping
+import com.aerouslabs.opentone.core.designsystem.motion.logoScrollToTop
 import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
 import com.aerouslabs.opentone.ui.viewmodel.ArtistRegion
 import com.aerouslabs.opentone.ui.viewmodel.CuratedArtistItem
@@ -269,7 +270,9 @@ fun OnboardingScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .logoScrollToTop(isAtTop = { true }, onScrollToTop = {}),
                     ) {
                         OpenToneBrandLogo(
                             navyColor = palette.logoOuter,
@@ -566,21 +569,27 @@ private fun NameSetupStep(
 ) {
     val palette = LocalOpenTonePalette.current
     val valid = isValidProfileName(name)
+    val scrollState = rememberScrollState()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = 24.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(20.dp))
 
-        OpenToneBrandLogo(
-            navyColor = palette.logoOuter,
-            tealColor = palette.logoInner,
-            modifier = Modifier.size(54.dp),
-        )
+        Box(
+            modifier = Modifier.logoScrollToTop(scrollState = scrollState),
+            contentAlignment = Alignment.Center,
+        ) {
+            OpenToneBrandLogo(
+                navyColor = palette.logoOuter,
+                tealColor = palette.logoInner,
+                modifier = Modifier.size(54.dp),
+            )
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             text = "OpenTone",
@@ -679,18 +688,24 @@ private fun ProfilePictureStep(
         label = "avatarPop",
     )
 
+    val scrollState = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = 24.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        OpenToneBrandLogo(
-            navyColor = palette.logoOuter,
-            tealColor = palette.logoInner,
-            modifier = Modifier.size(46.dp),
-        )
+        Box(
+            modifier = Modifier.logoScrollToTop(scrollState = scrollState),
+            contentAlignment = Alignment.Center,
+        ) {
+            OpenToneBrandLogo(
+                navyColor = palette.logoOuter,
+                tealColor = palette.logoInner,
+                modifier = Modifier.size(46.dp),
+            )
+        }
         Spacer(Modifier.height(14.dp))
 
         Text(

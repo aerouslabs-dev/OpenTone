@@ -49,6 +49,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import com.aerouslabs.opentone.BuildConfig
 import com.aerouslabs.opentone.R
 import com.aerouslabs.opentone.core.designsystem.motion.DriftingAmbientBlobs
+import com.aerouslabs.opentone.core.designsystem.motion.logoScrollToTop
 import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
 import com.aerouslabs.opentone.ui.screens.OpenToneBrandLogo
 import com.aerouslabs.opentone.ui.screens.bouncyPress
@@ -108,11 +109,12 @@ fun AboutScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
+            val scrollState = rememberScrollState()
             DriftingAmbientBlobs(intensity = 0.45f)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .padding(horizontal = 24.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -140,7 +142,9 @@ fun AboutScreen(
                         palette.primary.copy(alpha = if (palette.isDark) 0.30f else 0.40f),
                     ),
                     shadowElevation = if (palette.isDark) 4.dp else 10.dp,
-                    modifier = Modifier.size(88.dp),
+                    modifier = Modifier
+                        .size(88.dp)
+                        .logoScrollToTop(scrollState = scrollState),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         OpenToneBrandLogo(

@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.aerouslabs.opentone.core.designsystem.motion.DriftingAmbientBlobs
+import com.aerouslabs.opentone.core.designsystem.motion.logoScrollToTop
 import com.aerouslabs.opentone.core.designsystem.motion.rememberShouldAnimateLooping
 import com.aerouslabs.opentone.core.designsystem.motion.staggeredEntrance
 import androidx.compose.foundation.shape.CircleShape
@@ -205,6 +206,7 @@ fun ExploreScreen(
     val headerParallax = remember(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
         if (listState.firstVisibleItemIndex == 0) -(listState.firstVisibleItemScrollOffset * 0.22f) else -120f
     }
+    val logoScrollModifier = Modifier.logoScrollToTop(listState = listState)
 
     PullToRefreshBox(
         isRefreshing = uiState.isLoading && recentVinylTracks.isNotEmpty(),
@@ -233,6 +235,7 @@ fun ExploreScreen(
                         reduceMotion = reduceMotion,
                         hasHistory = uiState.recentHistory.isNotEmpty(),
                         parallaxOffset = headerParallax,
+                        logoModifier = logoScrollModifier,
                         onProfileClick = onOpenJournal,
                         onSettingsClick = onOpenSettings,
                         onMenuClick = { menuSheetOpen = true },
@@ -674,6 +677,7 @@ private fun HomeTealHeroSection(
     reduceMotion: Boolean,
     hasHistory: Boolean,
     parallaxOffset: Float = 0f,
+    logoModifier: Modifier = Modifier,
     onProfileClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onMenuClick: () -> Unit,
@@ -707,6 +711,7 @@ private fun HomeTealHeroSection(
                 profileName = profileName,
                 profileAvatarPath = profileAvatarPath,
                 incognitoMode = incognitoMode,
+                logoModifier = logoModifier,
                 onProfileClick = onProfileClick,
                 onMenuClick = onMenuClick,
                 onSettingsClick = onSettingsClick,
@@ -840,6 +845,7 @@ private fun HomeTopBar(
     profileName: String?,
     profileAvatarPath: String?,
     incognitoMode: Boolean,
+    logoModifier: Modifier = Modifier,
     onProfileClick: () -> Unit,
     onMenuClick: () -> Unit,
     onSettingsClick: () -> Unit,
@@ -861,22 +867,26 @@ private fun HomeTopBar(
                 .weight(1f)
                 .padding(end = 10.dp),
         ) {
-            Surface(
-                shape = CircleShape,
-                color = palette.surface,
-                border = BorderStroke(1.dp, palette.onHeaderContainer.copy(alpha = 0.2f)),
-                shadowElevation = if (palette.isDark) 2.dp else 4.dp,
+            Box(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .size(40.dp)
-                    .bouncyPress(pressedScale = 0.92f, onClick = onMenuClick),
+                    .then(logoModifier),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    OpenToneBrandLogo(
-                        navyColor = palette.logoOuter,
-                        tealColor = palette.logoInner,
-                        modifier = Modifier.size(26.dp),
-                    )
+                Surface(
+                    shape = CircleShape,
+                    color = palette.surface,
+                    border = BorderStroke(1.dp, palette.onHeaderContainer.copy(alpha = 0.2f)),
+                    shadowElevation = if (palette.isDark) 2.dp else 4.dp,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        OpenToneBrandLogo(
+                            navyColor = palette.logoOuter,
+                            tealColor = palette.logoInner,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
                 }
             }
 

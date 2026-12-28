@@ -96,6 +96,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.aerouslabs.opentone.core.designsystem.glass.LocalReduceMotion
 import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -829,3 +834,94 @@ fun Modifier.staggeredEntrance(
         this.translationY = offsetY.value
     }
 }
+
+/**
+ * Reusable OpenTone logo tap behavior for any scrollable screen:
+ * - Never navigates, reloads data, or alters playback.
+ * - If scrolled down, expands any collapsed header via [onExpandHeader] and smoothly scrolls to top.
+ * - If already at the top, runs a small crisp logo bounce (honoring [LocalReduceMotion]).
+ * - Includes press-scale feedback, light haptic (respecting [LocalHapticsEnabled]),
+ *   and a minimum `48.dp × 48.dp` accessible touch area.
+ */
+fun Modifier.logoScrollToTop(
+    isAtTop: () -> Boolean,
+    onScrollToTop: suspend () -> Unit,
+    onExpandHeader: (() -> Unit)? = null,
+    contentDescriptionLabel: String = "OpenTone logo, scroll to top",
+): Modifier = composed {
+    val reduceMotion = LocalReduceMotion.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val bounceScale = remember { Animatable(1f) }
+    val interaction = remember { MutableInteractionSource() }
+    val isPressed by interaction.collectIsPressedAsState()
+
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed && !reduceMotion) 0.91f else 1f,
+        animationSpec = OpenToneMotionTokens.pressSpring(),
+        label = "logoPressScale",
+    )
+
+    this
+        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        .semantics { contentDescription = contentDescriptionLabel }
+        .graphicsLayer {
+            val s = pressScale * bounceScale.value
+            scaleX = s
+            scaleY = s
+        }
+        .clickable(
+            interactionSource = interaction,
+            indication = ripple(bounded = false),
+            role = Role.Button,
+            onClick = {
+                if (hapticsEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                onExpandHeader?.invoke()
+                if (isAtTop()) {
+                    if (!reduceMotion) {
+                        scope.launch {
+                            bounceScale.snapTo(1f)
+                            bounceScale.animateTo(1.14f, tween(90, easing = FastOutSlowInEasing))
+                            bounceScale.animateTo(1f, OpenToneMotionTokens.bounceSpring())
+                        }
+                    }
+                } else {
+                    scope.launch {
+                        if (reduceMotion) {
+                            onScrollToTop()
+                        } else {
+                            launch {
+                                bounceScale.snapTo(1f)
+                                bounceScale.animateTo(1.08f, tween(80, easing = FastOutSlowInEasing))
+                                bounceScale.animateTo(1f, OpenToneMotionTokens.bounceSpring())
+                            }
+                            onScrollToTop()
+                        }
+                    }
+                }
+            },
+        )
+}
+
+/** Convenience [logoScrollToTop] overload for screens backed by a [LazyListState]. */
+fun Modifier.logoScrollToTop(
+    listState: LazyListState,
+    onExpandHeader: (() -> Unit)? = null,
+): Modifier = logoScrollToTop(
+    isAtTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
+    onScrollToTop = { listState.animateScrollToItem(0) },
+    onExpandHeader = onExpandHeader,
+)
+
+/** Convenience [logoScrollToTop] overload for screens backed by a [ScrollState]. */
+fun Modifier.logoScrollToTop(
+    scrollState: ScrollState,
+    onExpandHeader: (() -> Unit)? = null,
+): Modifier = logoScrollToTop(
+    isAtTop = { scrollState.value == 0 },
+    onScrollToTop = { scrollState.animateScrollTo(0) },
+    onExpandHeader = onExpandHeader,
+)

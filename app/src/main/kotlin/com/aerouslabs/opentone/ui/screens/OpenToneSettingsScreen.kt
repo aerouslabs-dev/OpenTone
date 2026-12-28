@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -99,6 +100,7 @@ import com.aerouslabs.opentone.BuildConfig
 import com.aerouslabs.opentone.core.data.ThemeMode
 import com.aerouslabs.opentone.core.designsystem.motion.DriftingAmbientBlobs
 import com.aerouslabs.opentone.core.designsystem.motion.OpenToneSpringSwitch
+import com.aerouslabs.opentone.core.designsystem.motion.logoScrollToTop
 import com.aerouslabs.opentone.core.designsystem.motion.isSystemReducedMotionActive
 import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
 import com.aerouslabs.opentone.ui.account.SignInActivity
@@ -277,6 +279,7 @@ fun OpenToneSettingsScreen(
             }
         },
     ) { innerPadding ->
+        val settingsListState = rememberLazyListState()
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -284,6 +287,7 @@ fun OpenToneSettingsScreen(
         ) {
             DriftingAmbientBlobs(intensity = 0.45f)
             LazyColumn(
+                state = settingsListState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -725,7 +729,7 @@ fun OpenToneSettingsScreen(
 
             item(key = "colophon") {
                 Box(modifier = Modifier.navigationBarsPadding()) {
-                    Colophon()
+                    Colophon(logoModifier = Modifier.logoScrollToTop(listState = settingsListState))
                 }
             }
         }
