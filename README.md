@@ -59,6 +59,6 @@ Made by Aerous Labs · Maintained by Aerous Labs
 
 Licensed under GPL-3.0. Third-party attributions are documented in third_party/NOTICES.md.
 
-> **Logo note:** GitHub Markdown does not have a built-in app-icon asset from this prompt, so replace the badge/header spot with a repo-relative path once your icon is committed (for example, `<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="96" alt="OpenTone icon" />` or a dedicated `assets/opentone-logo.png`).<img width="1344" height="756" alt="Gemini_Generated_Image_efeb73dbef0be02d" src="https://github.com/user-attachments/assets/df058798-368f-4d68-9e4d-cebd4b5290c3" />
+ alt="Gemini_Generated_Image_efeb73dbef0be02d" src="https://github.com/user-attachments/assets/df058798-368f-4d68-9e4d-cebd4b5290c3" />
 <img width="1672" height="941" alt="photo_2026-12-27_20-35-58" src="https://github.com/user-attachments/assets/d3bff022-17d5-4ced-89fd-f09c657dd919" />
 <img width="852" height="1846" alt="957ca957-f35a-4e6b-8826-1f3420801ad8 (1)" src="https://github.com/user-attachments/assets/33a02fa4-fb68-49b9-a7a5-304a9e5345b7" />
