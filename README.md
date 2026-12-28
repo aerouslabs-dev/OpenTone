@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="https://github.com/user-attachments/assets/ff4b18d6-c9a4-4aba-b78e-c7ed3f42a7f7" width="100%" alt="OpenTone brand identity and logo system" />
+
 # OpenTone
 
 **A privacy-first, local-intelligence Android music player engineered by Aerous Labs.**
@@ -16,12 +18,24 @@
 
 OpenTone (`com.aerouslabs.opentone`) is an Android music player built around a Media3 float-PCM audio engine, parametric/5-band DSP equalisation, bit-perfect USB DAC routing, local MediaStore scanning, YouTube Music catalogue integration, and a Material 3 Jetpack Compose UI.
 
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/cb77528a-48fb-4977-b9a2-e2526ceff3c6" width="640" alt="OpenTone v7.0 Pure Audio Redesign showcase" />
+</p>
+
 ## Key Highlights (v7.1.1)
 
 - **Audio & Playback:** Media3 float-PCM pipeline, `PrecisionAudioSink`, `EqualiserProcessor`, Automix, offline downloads, and local/online source routing.
 - **Sharing & Story Studio:** 7 share card templates with `Palette` accent extraction, custom square photo crop, ZXing QR plaques, `Send link` / `Send card` actions, and a `9:16` Story Studio with Instagram `ADD_TO_STORY` handoff (`1497217462591046`).
 - **Seasonal & Community:** OpenTone Wrapped (Dec 5 – Jan 10, unlocked at 10+ distinct songs × 30s+), New Year popup (Jan 1 – Jan 10), shareable album links (up to 25 online songs), and GitHub Issues-backed community albums.
 - **App Links & Fallback:** Cloudflare Worker primary host with GitHub Pages fallback (`aerouslabs-dev.github.io`) and dual-host `assetlinks.json` support.
+
+<details>
+<summary>Splash & Motion Preview</summary>
+<br>
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/9931c4d1-30b3-44f4-b55a-47d79f959804" width="360" alt="OpenTone splash screen preview" />
+</p>
+</details>
 
 ## Architecture
 
@@ -45,7 +59,7 @@ Requires **JDK 17+** and **Android SDK** (`compileSdk = 37`, `minSdk = 29`, `tar
 ./gradlew :ytmusic:test :core:model:test :player:testDebugUnitTest
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:assembleDebug
-
+```
 
 Release & Build Info
 Package: com.aerouslabs.opentone (side-by-side debug suffix: .debug)
@@ -54,12 +68,7 @@ Version: 7.1.1 (versionCode 5001013, Generation 7, Stable)
 
 Signing: v1 + v2 + v3 enabled; keep *.jks, keystore.properties, and local.properties out of Git.
 
-Attribution & Licence
+Credits & Attribution
 Made by Aerous Labs · Maintained by Aerous Labs
 
 Licensed under GPL-3.0. Third-party attributions are documented in third_party/NOTICES.md.
-
-<img width="1254" height="1254" alt="OpenTone v7 0_ Pure Audio Redesign" src="https://github.com/user-attachments/assets/cb77528a-48fb-4977-b9a2-e2526ceff3c6" />
-<img width="1344" height="756" alt="Gemini_Generated_Image_efeb73dbef0be02d" src="https://github.com/user-attachments/assets/13bf7dc1-a30a-465e-a0b8-a5f32ac11ab0" />
-<img width="1672" height="941" alt="photo_2026-12-27_20-35-58" src="https://github.com/user-attachments/assets/ff4b18d6-c9a4-4aba-b78e-c7ed3f42a7f7" />
-<img width="852" height="1846" alt="957ca957-f35a-4e6b-8826-1f3420801ad8" src="https://github.com/user-attachments/assets/9931c4d1-30b3-44f4-b55a-47d79f959804" />
