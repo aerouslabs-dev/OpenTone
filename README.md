@@ -59,6 +59,7 @@ Made by Aerous Labs · Maintained by Aerous Labs
 
 Licensed under GPL-3.0. Third-party attributions are documented in third_party/NOTICES.md.
 
- alt="Gemini_Generated_Image_efeb73dbef0be02d" src="https://github.com/user-attachments/assets/df058798-368f-4d68-9e4d-cebd4b5290c3" />
-<img width="1672" height="941" alt="photo_2026-12-27_20-35-58" src="https://github.com/user-attachments/assets/d3bff022-17d5-4ced-89fd-f09c657dd919" />
-<img width="852" height="1846" alt="957ca957-f35a-4e6b-8826-1f3420801ad8 (1)" src="https://github.com/user-attachments/assets/33a02fa4-fb68-49b9-a7a5-304a9e5345b7" />
+<img width="1254" height="1254" alt="OpenTone v7 0_ Pure Audio Redesign" src="https://github.com/user-attachments/assets/cb77528a-48fb-4977-b9a2-e2526ceff3c6" />
+<img width="1344" height="756" alt="Gemini_Generated_Image_efeb73dbef0be02d" src="https://github.com/user-attachments/assets/13bf7dc1-a30a-465e-a0b8-a5f32ac11ab0" />
+<img width="1672" height="941" alt="photo_2026-12-27_20-35-58" src="https://github.com/user-attachments/assets/ff4b18d6-c9a4-4aba-b78e-c7ed3f42a7f7" />
+<img width="852" height="1846" alt="957ca957-f35a-4e6b-8826-1f3420801ad8" src="https://github.com/user-attachments/assets/9931c4d1-30b3-44f4-b55a-47d79f959804" />
