@@ -29,8 +29,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val container = (application as OpenToneApp).container
         if (intent?.getBooleanExtra(EXTRA_NOW_PLAYING, false) == true) NowPlayingAsked.value = true
-        com.aerouslabs.opentone.share.ShareLink.parse(intent?.data)?.let { link ->
-            com.aerouslabs.opentone.share.ShareLinkBus.offer(link)
+        when (val incoming = com.aerouslabs.opentone.share.ShareLink.parseIncoming(intent?.data)) {
+            is com.aerouslabs.opentone.share.IncomingLink.Song -> com.aerouslabs.opentone.share.ShareLinkBus.offer(incoming.link)
+            is com.aerouslabs.opentone.share.IncomingLink.Album -> com.aerouslabs.opentone.share.ShareLinkBus.offerAlbum(incoming.album)
+            null -> Unit
         }
         setContent {
             OpenToneAppShell(
@@ -74,8 +76,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_NOW_PLAYING, false)) NowPlayingAsked.value = true
-        com.aerouslabs.opentone.share.ShareLink.parse(intent.data)?.let { link ->
-            com.aerouslabs.opentone.share.ShareLinkBus.offer(link)
+        when (val incoming = com.aerouslabs.opentone.share.ShareLink.parseIncoming(intent.data)) {
+            is com.aerouslabs.opentone.share.IncomingLink.Song -> com.aerouslabs.opentone.share.ShareLinkBus.offer(incoming.link)
+            is com.aerouslabs.opentone.share.IncomingLink.Album -> com.aerouslabs.opentone.share.ShareLinkBus.offerAlbum(incoming.album)
+            null -> Unit
         }
         if (packageName.endsWith(".debug") && intent.getStringExtra("opentone.preview") == "morph") {
             setIntent(intent)

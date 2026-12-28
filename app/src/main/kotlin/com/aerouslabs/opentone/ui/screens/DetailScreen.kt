@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
@@ -191,9 +192,15 @@ fun DetailScreen(
     }
 
     fun shareAlbum() {
+        val shareText = viewModel.shareText()
+        val albumLink = com.aerouslabs.opentone.share.ShareLink.buildAlbumUrl(
+            title = state.title,
+            tracks = state.tracks,
+        )
+        val payload = if (albumLink != null) "$shareText\n\nOpen album in OpenTone:\n$albumLink" else shareText
         val shareIntent = Intent(Intent.ACTION_SEND)
             .setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, viewModel.shareText())
+            .putExtra(Intent.EXTRA_TEXT, payload)
         context.startActivity(Intent.createChooser(shareIntent, "Share ${state.title}"))
     }
 
@@ -724,7 +731,26 @@ fun DetailScreen(
                     )
                 }
             }
-            add(GlassMenuAction("Share", Icons.Rounded.Share, onClick = ::shareAlbum))
+            add(GlassMenuAction("Share album link", Icons.Rounded.Share, onClick = ::shareAlbum))
+            val shareableAlbumUrl = com.aerouslabs.opentone.share.ShareLink.buildAlbumUrl(state.title, state.tracks)
+            if (shareableAlbumUrl != null) {
+                add(
+                    GlassMenuAction(
+                        label = "Submit to Community",
+                        subtitle = "Send album link for curator approval",
+                        icon = Icons.Rounded.AutoAwesome,
+                        onClick = {
+                            com.aerouslabs.opentone.share.CommunityRepository.openSubmissionSheet(
+                                context = context,
+                                albumTitle = state.title,
+                                albumLink = shareableAlbumUrl,
+                                trackCount = state.tracks.count { it.id.source != "local" }
+                                    .coerceAtMost(com.aerouslabs.opentone.share.ShareLinkConfig.MAX_SHARED_ALBUM_SONGS),
+                            )
+                        },
+                    ),
+                )
+            }
         },
     )
 

@@ -5,15 +5,24 @@ import androidx.palette.graphics.Palette
 import kotlin.math.abs
 import kotlin.math.pow
 
-/** All 7 distinct share card templates from the attached OpenTone 7.1.0 reference sheets. */
+/**
+ * Exact 7 distinct share card designs from the OpenTone 7.1.1 attached sheets:
+ * 1. [FLOATING_STATUS]  — hero photo + floating status pill bridging wave + logo/title + CTA
+ * 2. [TOP_BRAND_OVERLAY] — top-left OpenTone wordmark over dark scrim + centered play + wave + CTA
+ * 3. [CENTERED_POSTER]   — soft cover-tinted poster with corner waves + framed square art + bottom mark
+ * 4. [MINIMAL_EDITORIAL] — clean warm editorial card: top-left mini art/meta + bold "Now Playing on OpenTone"
+ * 5. [LIGHT_PLAQUE_QR]   — light wood/matte plaque with photo, real scannable QR code & player controls (NO Spotify)
+ * 6. [DARK_PLAQUE]       — dark matte wood plaque with top NOW PLAYING + logo + glowing progress + controls
+ * 7. [PILL_WAVE_SPLIT]   — top-left status pill + hero rings + layered wave + logo/title split + CTA
+ */
 enum class ShareCardTemplate(val displayName: String, val shortHint: String) {
-    WAVE_SPLIT("Wave Split", "Top pill & split wave"),
-    PLAY_HERO_WAVE("Play Hero", "Centered play & full wave"),
-    FLOATING_STATUS("Floating Status", "Status pill bridging wave"),
-    CENTERED_POSTER("Poster Frame", "Tinted framed artwork"),
-    DROPDOWN_PILL_WAVE("Status Wave", "Top-left pill & rings"),
-    DUAL_ARTWORK_VIBE("Dual Cover", "Hero & mini cover pair"),
-    TOP_BRAND_OVERLAY("Brand Overlay", "Top logo & accent note"),
+    FLOATING_STATUS("Floating Wave", "Bridging pill & wave"),
+    TOP_BRAND_OVERLAY("Top Overlay", "Top logo & hero play"),
+    CENTERED_POSTER("Poster Frame", "Tinted framed art"),
+    MINIMAL_EDITORIAL("Editorial", "Minimal clean type"),
+    LIGHT_PLAQUE_QR("Light Plaque", "Real QR & controls"),
+    DARK_PLAQUE("Dark Plaque", "Dark wood & glow"),
+    PILL_WAVE_SPLIT("Pill Wave", "Top pill & rings"),
 }
 
 /**
@@ -115,7 +124,6 @@ data class ShareCardPalette(
         private fun normalizeAccent(color: Int): Int {
             if (color == CORAL_FALLBACK) return CORAL_FALLBACK
             val hsl = rgbToHsl(color)
-            // Keep monochrome or muddy covers vivid enough to feel alive, falling back to coral.
             if (hsl[1] < 0.12f) return CORAL_FALLBACK
             hsl[1] = hsl[1].coerceIn(0.45f, 0.90f)
             hsl[2] = hsl[2].coerceIn(0.36f, 0.62f)

@@ -29,10 +29,11 @@ android {
         minSdk = 29
         targetSdk = 36
         // major * 1,000,000 + minor * 1,000 + patch, bumped +1 on every update.
-        versionCode = 5_001_012
-        versionName = "7.1.0"
+        versionCode = 5_001_013
+        versionName = "7.1.1"
         buildConfigField("String", "RELEASE_CHANNEL", "\"Stable\"")
         buildConfigField("String", "RELEASE_DATE", "\"December 28, 2026\"")
+        buildConfigField("String", "META_APP_ID", "\"1497217462591046\"")
         // The TV's receiver: OpenTone's own (site/cast/, once registered with Google Cast and its id
         // given here as -Popentone.castReceiverId=XXXXXXXX or in gradle.properties), or Google's standard
         // one, which plays the music on its own plain screen. docs/cast.md says how.
@@ -113,6 +114,7 @@ dependencies {
     implementation(libs.compose.material.icons)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.palette)
+    implementation(libs.zxing.core)
     implementation(libs.hilt.android)
     implementation(libs.androidx.hilt.navigation.compose)
     ksp(libs.hilt.compiler)

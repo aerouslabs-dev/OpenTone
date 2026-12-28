@@ -381,6 +381,22 @@ class Settings(context: Context) {
     private val _favoriteArtists = MutableStateFlow<Set<String>>(emptySet())
     val favoriteArtists: StateFlow<Set<String>> = _favoriteArtists.asStateFlow()
 
+    private val _wrappedPopupYear = MutableStateFlow(0)
+    val wrappedPopupYear: StateFlow<Int> = _wrappedPopupYear.asStateFlow()
+    fun markWrappedPopupShown(seasonYear: Int) {
+        touched += WRAPPED_POPUP_YEAR.name
+        _wrappedPopupYear.value = seasonYear
+        scope.launch { dataStore.edit { it[WRAPPED_POPUP_YEAR] = seasonYear } }
+    }
+
+    private val _newYearPopupYear = MutableStateFlow(0)
+    val newYearPopupYear: StateFlow<Int> = _newYearPopupYear.asStateFlow()
+    fun markNewYearPopupShown(year: Int) {
+        touched += NEW_YEAR_POPUP_YEAR.name
+        _newYearPopupYear.value = year
+        scope.launch { dataStore.edit { it[NEW_YEAR_POPUP_YEAR] = year } }
+    }
+
     private val _richBass = flag(true)
     val richBass: StateFlow<Boolean> = _richBass.asStateFlow()
     fun setRichBass(on: Boolean) = set(RICH_BASS, on, _richBass)
@@ -537,6 +553,8 @@ class Settings(context: Context) {
         }
         if (FAVORITE_GENRES.name !in touched) _favoriteGenres.value = (prefs[FAVORITE_GENRES] ?: emptySet()).toSet()
         if (FAVORITE_ARTISTS.name !in touched) _favoriteArtists.value = (prefs[FAVORITE_ARTISTS] ?: emptySet()).toSet()
+        if (WRAPPED_POPUP_YEAR.name !in touched) _wrappedPopupYear.value = prefs[WRAPPED_POPUP_YEAR] ?: 0
+        if (NEW_YEAR_POPUP_YEAR.name !in touched) _newYearPopupYear.value = prefs[NEW_YEAR_POPUP_YEAR] ?: 0
         if (CROSSFADE.name !in touched) _crossfade.value = prefs[CROSSFADE] ?: 0
         if (REPLAY_GAIN.name !in touched) _replayGain.value = prefs[REPLAY_GAIN] ?: 0
         if (VISUALIZER_MODE.name !in touched) _visualizerMode.value = prefs[VISUALIZER_MODE] ?: 0
@@ -740,6 +758,8 @@ class Settings(context: Context) {
         val PROFILE_AVATAR_PATH = stringPreferencesKey("profile_avatar_path")
         val FAVORITE_GENRES = stringSetPreferencesKey("favorite_genres")
         val FAVORITE_ARTISTS = stringSetPreferencesKey("favorite_artists")
+        val WRAPPED_POPUP_YEAR = intPreferencesKey("wrapped_popup_year")
+        val NEW_YEAR_POPUP_YEAR = intPreferencesKey("new_year_popup_year")
         val RICH_BASS = booleanPreferencesKey("rich_bass")
         val KEPT_COLLECTIONS = stringSetPreferencesKey("kept_collections")
         val CHARTS_COUNTRY = stringPreferencesKey("charts_country")

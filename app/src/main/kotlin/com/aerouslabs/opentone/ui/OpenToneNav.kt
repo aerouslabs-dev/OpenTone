@@ -183,13 +183,42 @@ fun OpenToneAppShell(
         NavRoutes.LIBRARY,
     )
 
+    val wrappedPopupYear by mainViewModel.wrappedPopupYear.collectAsStateWithLifecycle()
+    val newYearPopupYear by mainViewModel.newYearPopupYear.collectAsStateWithLifecycle()
+    val wrappedReport by mainViewModel.wrappedReport.collectAsStateWithLifecycle()
+    val newYearTracks by mainViewModel.newYearPlaylistTracks.collectAsStateWithLifecycle()
+    val activeWrappedYear = mainViewModel.activeWrappedYear
+    val activeNewYear = mainViewModel.activeNewYear
+    var showWrappedOverlay by rememberSaveable { mutableStateOf(false) }
+    var showWrappedPrompt by rememberSaveable { mutableStateOf(false) }
+    var showNewYearDialog by rememberSaveable { mutableStateOf(false) }
+
     val nowPlayingAsked by MainActivity.NowPlayingAsked.collectAsStateWithLifecycle()
     val pendingShareLink by com.aerouslabs.opentone.share.ShareLinkBus.pending.collectAsStateWithLifecycle()
-    var splashAnimDone by rememberSaveable { mutableStateOf(nowPlayingAsked || pendingShareLink != null) }
+    val pendingAlbumLink by com.aerouslabs.opentone.share.ShareLinkBus.pendingAlbum.collectAsStateWithLifecycle()
+    var splashAnimDone by rememberSaveable { mutableStateOf(nowPlayingAsked || pendingShareLink != null || pendingAlbumLink != null) }
     val showBootSplash = !splashAnimDone || !settingsReady
-    LaunchedEffect(nowPlayingAsked, pendingShareLink) {
-        if (nowPlayingAsked || pendingShareLink != null) {
+    LaunchedEffect(nowPlayingAsked, pendingShareLink, pendingAlbumLink) {
+        if (nowPlayingAsked || pendingShareLink != null || pendingAlbumLink != null) {
             splashAnimDone = true
+        }
+    }
+    LaunchedEffect(settingsReady, onboarded, showBootSplash, activeWrappedYear, wrappedPopupYear, activeNewYear, newYearPopupYear) {
+        if (!settingsReady || !onboarded || showBootSplash) return@LaunchedEffect
+        if (activeNewYear != null && newYearPopupYear < activeNewYear) {
+            showNewYearDialog = true
+        } else if (activeWrappedYear != null && wrappedPopupYear < activeWrappedYear) {
+            showWrappedPrompt = true
+        }
+    }
+    LaunchedEffect(settingsReady, onboarded, pendingAlbumLink) {
+        val album = pendingAlbumLink ?: return@LaunchedEffect
+        if (settingsReady && onboarded) {
+            splashAnimDone = true
+            com.aerouslabs.opentone.share.ShareLinkBus.consumeAlbum()
+            mainViewModel.importSharedAlbum(album) { localId ->
+                navController.navigate(NavRoutes.detail(DetailKind.LOCAL_PLAYLIST, localId.toString()))
+            }
         }
     }
     LaunchedEffect(nowPlayingAsked, playback.hasMedia) {
@@ -415,6 +444,8 @@ fun OpenToneAppShell(
                                     onOpenJournal = { navigateTab(NavRoutes.JOURNAL) },
                                     onOpenAlbums = { navigateTab(NavRoutes.ALBUMS) },
                                     onOpenLibrary = { navigateTab(NavRoutes.LIBRARY) },
+                                    wrappedYear = activeWrappedYear,
+                                    onOpenWrapped = { showWrappedOverlay = true },
                                 )
                                 }
                             }
@@ -470,6 +501,8 @@ fun OpenToneAppShell(
                                 ListeningJournalScreen(
                                     onBack = { navController.popBackStack() },
                                     onGoDiscover = { navigateTab(NavRoutes.EXPLORE) },
+                                    wrappedYear = activeWrappedYear,
+                                    onOpenWrapped = { showWrappedOverlay = true },
                                 )
                                 }
                             }
@@ -537,6 +570,69 @@ fun OpenToneAppShell(
                     reduceMotion = reduceMotion,
                     onFinished = { splashAnimDone = true },
                 )
+            }
+
+            if (showWrappedPrompt && activeWrappedYear != null) {
+                GlassDialog(
+                    onDismissRequest = {
+                        mainViewModel.markWrappedPopupShown(activeWrappedYear)
+                        showWrappedPrompt = false
+                    },
+                    title = "Your Wrapped $activeWrappedYear is ready",
+                    subtitle = "Explore your real listening stats, top artists, and habits.",
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                mainViewModel.markWrappedPopupShown(activeWrappedYear)
+                                showWrappedPrompt = false
+                                showWrappedOverlay = true
+                            },
+                            shape = CircleShape,
+                        ) { Text("Open Wrapped") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            mainViewModel.markWrappedPopupShown(activeWrappedYear)
+                            showWrappedPrompt = false
+                        }) { Text("Later") }
+                    },
+                ) {
+                    Text(
+                        text = "Built purely from your on-device listening history. Incognito plays are excluded.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (showNewYearDialog && activeNewYear != null) {
+                com.aerouslabs.opentone.ui.screens.NewYearPopupDialog(
+                    year = activeNewYear,
+                    playlistCount = newYearTracks.size,
+                    onStartCelebration = {
+                        mainViewModel.markNewYearPopupShown(activeNewYear)
+                        showNewYearDialog = false
+                        mainViewModel.startNewYearCelebration(activeNewYear)
+                        navController.navigate(NavRoutes.NOW_PLAYING) { launchSingleTop = true }
+                    },
+                    onDismiss = {
+                        mainViewModel.markNewYearPopupShown(activeNewYear)
+                        showNewYearDialog = false
+                    },
+                )
+            }
+
+            AnimatedVisibility(
+                visible = showWrappedOverlay && wrappedReport != null,
+                enter = fadeIn(tween(260)),
+                exit = fadeOut(tween(220)),
+            ) {
+                wrappedReport?.let { rep ->
+                    com.aerouslabs.opentone.ui.screens.WrappedStoryOverlay(
+                        report = rep,
+                        onClose = { showWrappedOverlay = false },
+                    )
+                }
             }
         }
             }

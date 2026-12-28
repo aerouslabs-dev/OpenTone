@@ -161,6 +161,7 @@ fun NowPlayingScreen(
 
     var overflowOpen by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
+    var showStoryStudio by remember { mutableStateOf(false) }
     var showAddToPlaylist by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
     var showSleepTimerSheet by remember { mutableStateOf(false) }
@@ -971,6 +972,13 @@ fun NowPlayingScreen(
                     onClick = { showShareSheet = true },
                 ),
             )
+            add(
+                GlassMenuAction(
+                    label = "Story Studio (Instagram)",
+                    icon = Icons.Rounded.AutoAwesome,
+                    onClick = { showStoryStudio = true },
+                ),
+            )
         }
     }
     GlassMenuSheet(
@@ -986,6 +994,16 @@ fun NowPlayingScreen(
             track = track,
             positionMs = state.positionMs,
             onDismiss = { showShareSheet = false },
+            onOpenStoryStudio = { showStoryStudio = true },
+        )
+    }
+
+    if (showStoryStudio && track != null) {
+        StoryStudioDialog(
+            currentTrack = track,
+            positionMs = state.positionMs,
+            extraTracksPool = state.playback.queue,
+            onDismiss = { showStoryStudio = false },
         )
     }
 

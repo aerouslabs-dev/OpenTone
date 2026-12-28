@@ -126,6 +126,13 @@ fun LibraryScreen(
     var newPlaylistName by remember { mutableStateOf("") }
     var firstLoadStagger by rememberSaveable { mutableStateOf(true) }
     var showShimmer by remember { mutableStateOf(false) }
+    var communityAlbums by remember { mutableStateOf<List<com.aerouslabs.opentone.share.CommunityAlbum>>(emptyList()) }
+
+    LaunchedEffect(state.selectedTab) {
+        if (state.selectedTab == LibraryTab.ALBUMS && communityAlbums.isEmpty()) {
+            communityAlbums = com.aerouslabs.opentone.share.CommunityRepository.fetchApprovedAlbums()
+        }
+    }
 
     LaunchedEffect(Unit) {
         delay(450L)
@@ -454,13 +461,15 @@ fun LibraryScreen(
                                     }
                                     IconButton(
                                         onClick = {
+                                            val albumLink = com.aerouslabs.opentone.share.ShareLink.buildAlbumUrl(pl.title, pl.preview)
+                                            val body = buildString {
+                                                append("Check out my OpenTone album \"${pl.title}\" (${pl.count} tracks)!")
+                                                if (albumLink != null) append("\n\n$albumLink")
+                                            }
                                             val share = Intent(Intent.ACTION_SEND)
                                                 .setType("text/plain")
-                                                .putExtra(
-                                                    Intent.EXTRA_TEXT,
-                                                    "Check out my OpenTone playlist \"${pl.title}\" (${pl.count} tracks)!",
-                                                )
-                                            context.startActivity(Intent.createChooser(share, "Share playlist"))
+                                                .putExtra(Intent.EXTRA_TEXT, body)
+                                            context.startActivity(Intent.createChooser(share, "Share album"))
                                         },
                                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                     ) {
@@ -561,6 +570,53 @@ fun LibraryScreen(
                             )
                         }
                     } else {
+                        if (communityAlbums.isNotEmpty()) {
+                            item(key = "community_albums_header") {
+                                Text(
+                                    text = "Community Albums",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.onBackground,
+                                    modifier = Modifier.padding(top = 8.dp),
+                                )
+                            }
+                            items(communityAlbums, key = { "comm_${it.id}_${it.title}" }) { comm ->
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = palette.surface,
+                                    border = BorderStroke(1.dp, palette.outlineVariant),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .bouncyPress(pressedScale = 0.97f) {
+                                            val link = com.aerouslabs.opentone.share.ShareLink.buildAlbumUrlFromIds(comm.title, comm.songIds)
+                                            if (link != null) {
+                                                com.aerouslabs.opentone.share.ShareLink.parseIncoming(android.net.Uri.parse(link))
+                                                    ?.let { inc ->
+                                                        if (inc is com.aerouslabs.opentone.share.IncomingLink.Album) {
+                                                            com.aerouslabs.opentone.share.ShareLinkBus.offerAlbum(inc.album)
+                                                        }
+                                                    }
+                                            }
+                                        },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        TrackArtwork(
+                                            artwork = comm.coverUrl?.let { Artwork.single(it) } ?: Artwork.None,
+                                            contentDescription = comm.title,
+                                            size = 54.dp,
+                                            shape = RoundedCornerShape(14.dp),
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(comm.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = palette.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("By ${comm.creator} · ${comm.songIds.size} songs", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         itemsIndexed(state.savedAlbums, key = { _, album -> "lib_alb_${album.id.value}" }) { idx, album ->
                             Surface(
                                 modifier = Modifier

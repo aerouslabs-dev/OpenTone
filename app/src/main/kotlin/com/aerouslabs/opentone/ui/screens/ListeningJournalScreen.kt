@@ -82,6 +82,8 @@ import java.util.Locale
 fun ListeningJournalScreen(
     onBack: (() -> Unit)? = null,
     onGoDiscover: () -> Unit,
+    wrappedYear: Int? = null,
+    onOpenWrapped: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: ListeningJournalViewModel = hiltViewModel(),
 ) {
@@ -467,6 +469,34 @@ fun ListeningJournalScreen(
                             }
                             Text("More", style = MaterialTheme.typography.labelSmall, color = palette.onSurfaceVariant)
                         }
+                    }
+                }
+            }
+        }
+
+        if (wrappedYear != null) {
+            item(key = "journal_wrapped_entry") {
+                Surface(
+                    onClick = onOpenWrapped,
+                    shape = RoundedCornerShape(22.dp),
+                    color = palette.darkPanel,
+                    border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .bouncyPress(pressedScale = 0.96f),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        OpenToneBrandLogo(navyColor = androidx.compose.ui.graphics.Color.White, tealColor = palette.primary, modifier = Modifier.size(32.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("OpenTone Wrapped $wrappedYear", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = palette.onDarkPanel)
+                            Text("Tap to view your real listening story", style = MaterialTheme.typography.bodySmall, color = palette.onDarkPanel.copy(alpha = 0.76f))
+                        }
+                        Text("View", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = palette.primary)
                     }
                 }
             }

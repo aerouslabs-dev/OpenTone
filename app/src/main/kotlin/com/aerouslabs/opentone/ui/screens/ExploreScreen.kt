@@ -114,6 +114,8 @@ fun ExploreScreen(
     onOpenJournal: () -> Unit = {},
     onOpenAlbums: () -> Unit = {},
     onOpenLibrary: () -> Unit = {},
+    wrappedYear: Int? = null,
+    onOpenWrapped: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
@@ -244,6 +246,51 @@ fun ExploreScreen(
                         onTrackLongMenu = { track -> activeMenuTrack = track },
                     )
                 }
+
+            // Seasonal OpenTone Wrapped Banner (5 Dec – 10 Jan inclusive only)
+            if (wrappedYear != null) {
+                item(key = "wrapped_banner") {
+                    Surface(
+                        onClick = onOpenWrapped,
+                        shape = RoundedCornerShape(22.dp),
+                        color = palette.darkPanel,
+                        border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.50f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                            .bouncyPress(pressedScale = 0.96f),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            OpenToneBrandLogo(
+                                navyColor = Color.White,
+                                tealColor = palette.primary,
+                                modifier = Modifier.size(34.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Your Wrapped $wrappedYear",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.onDarkPanel,
+                                )
+                                Text(
+                                    text = "Explore your real year in music",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.onDarkPanel.copy(alpha = 0.78f),
+                                )
+                            }
+                            Text(
+                                text = "Open →",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = palette.primary,
+                            )
+                        }
+                    }
+                }
+            }
 
             // Favorite Artists circular row
             if (artistChips.isNotEmpty()) {
