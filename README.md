@@ -68,7 +68,14 @@ Version: 7.1.1 (versionCode 5001013, Generation 7, Stable)
 
 Signing: v1 + v2 + v3 enabled; keep *.jks, keystore.properties, and local.properties out of Git.
 
-Credits & Attribution
-Made by Aerous Labs · Maintained by Aerous Labs
+## Credits & Attribution
 
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/13bf7dc1-a30a-465e-a0b8-a5f32ac11ab0" width="720" alt="The Minds Behind the OpenTone App" />
+</p>
+
+- **Made by Aerous Labs** · **Maintained by Aerous Labs**
+
+
+- Licensed under [GPL-3.0](LICENSE). Third-party attributions are documented in [`third_party/NOTICES.md`](third_party/NOTICES.md).
 Licensed under GPL-3.0. Third-party attributions are documented in third_party/NOTICES.md.
