@@ -12,6 +12,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -27,19 +28,29 @@ import com.aerouslabs.opentone.core.designsystem.component.GridDots
  * OpenTone footer and attribution mark used at the bottom of Settings and About.
  */
 @Composable
-fun Colophon(modifier: Modifier = Modifier) {
+fun Colophon(
+    modifier: Modifier = Modifier,
+    logoModifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(top = 48.dp, bottom = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_opentone_logo),
-            contentDescription = stringResource(R.string.app_name),
-            tint = Color.Unspecified,
-            modifier = Modifier.size(48.dp),
-        )
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .then(logoModifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_opentone_logo),
+                contentDescription = stringResource(R.string.app_name),
+                tint = Color.Unspecified,
+                modifier = Modifier.size(48.dp),
+            )
+        }
         Spacer(Modifier.height(12.dp))
         Text(
             text = stringResource(R.string.wordmark),

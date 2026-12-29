@@ -29,6 +29,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val container = (application as OpenToneApp).container
         if (intent?.getBooleanExtra(EXTRA_NOW_PLAYING, false) == true) NowPlayingAsked.value = true
+        when (val incoming = com.aerouslabs.opentone.share.ShareLink.parseIncoming(intent?.data)) {
+            is com.aerouslabs.opentone.share.IncomingLink.Song -> com.aerouslabs.opentone.share.ShareLinkBus.offer(incoming.link)
+            is com.aerouslabs.opentone.share.IncomingLink.Album -> com.aerouslabs.opentone.share.ShareLinkBus.offerAlbum(incoming.album)
+            null -> Unit
+        }
         setContent {
             OpenToneAppShell(
                 onDarkThemeChanged = { dark ->
@@ -43,7 +48,9 @@ class MainActivity : ComponentActivity() {
             if (packageName.endsWith(".debug")) listeningCheck(intent)
         }
         lifecycleScope.launch {
-            if (!NowPlayingAsked.value) kotlinx.coroutines.delay(1_500L)
+            if (!NowPlayingAsked.value && com.aerouslabs.opentone.share.ShareLinkBus.pending.value == null) {
+                kotlinx.coroutines.delay(1_500L)
+            }
             container.playback.connect()
         }
         lifecycleScope.launch { container.settings.fullScreen.collect(::applyFullScreen) }
@@ -69,6 +76,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_NOW_PLAYING, false)) NowPlayingAsked.value = true
+        when (val incoming = com.aerouslabs.opentone.share.ShareLink.parseIncoming(intent.data)) {
+            is com.aerouslabs.opentone.share.IncomingLink.Song -> com.aerouslabs.opentone.share.ShareLinkBus.offer(incoming.link)
+            is com.aerouslabs.opentone.share.IncomingLink.Album -> com.aerouslabs.opentone.share.ShareLinkBus.offerAlbum(incoming.album)
+            null -> Unit
+        }
         if (packageName.endsWith(".debug") && intent.getStringExtra("opentone.preview") == "morph") {
             setIntent(intent)
             previewMorph()

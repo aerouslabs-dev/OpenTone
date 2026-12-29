@@ -517,6 +517,57 @@ class ExploreViewModel @Inject constructor(
 
     fun toggleIncognito() = settings.setIncognitoMode(!settings.incognitoMode.value)
 
+    fun playCollection(kind: DetailKind, id: String, shuffle: Boolean = false) {
+        if (id.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val mediaId = com.aerouslabs.opentone.core.model.MediaId(id)
+            val src = sources.of(mediaId) ?: sources.primary
+            val tracks = when (kind) {
+                DetailKind.ALBUM -> (src.album(mediaId) as? Outcome.Ok)?.value?.tracks.orEmpty()
+                DetailKind.PLAYLIST -> (src.playlist(mediaId) as? Outcome.Ok)?.value?.tracks
+                    ?: snapshots.all.value[mediaId]?.tracks.orEmpty()
+                else -> emptyList()
+            }
+            if (tracks.isNotEmpty()) {
+                val ordered = if (shuffle) tracks.shuffled() else tracks
+                withContext(Dispatchers.Main) {
+                    playback.play(ordered, 0)
+                }
+            }
+        }
+    }
+
+    fun queueCollection(kind: DetailKind, id: String) {
+        if (id.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val mediaId = com.aerouslabs.opentone.core.model.MediaId(id)
+            val src = sources.of(mediaId) ?: sources.primary
+            val tracks = when (kind) {
+                DetailKind.ALBUM -> (src.album(mediaId) as? Outcome.Ok)?.value?.tracks.orEmpty()
+                DetailKind.PLAYLIST -> (src.playlist(mediaId) as? Outcome.Ok)?.value?.tracks
+                    ?: snapshots.all.value[mediaId]?.tracks.orEmpty()
+                else -> emptyList()
+            }
+            if (tracks.isNotEmpty()) {
+                withContext(Dispatchers.Main) {
+                    playback.addToQueue(tracks)
+                }
+            }
+        }
+    }
+
+    fun toggleSaveAlbum(album: Album, currentlySaved: Boolean) {
+        viewModelScope.launch {
+            library.save(album, !currentlySaved)
+        }
+    }
+
+    fun toggleSavePlaylist(playlist: Playlist, currentlySaved: Boolean) {
+        viewModelScope.launch {
+            library.save(playlist, !currentlySaved)
+        }
+    }
+
     private fun diversifyTracks(tracks: List<Track>): List<Track> {
         if (tracks.size <= 2) return tracks
         val buckets = LinkedHashMap<String, ArrayDeque<Track>>()

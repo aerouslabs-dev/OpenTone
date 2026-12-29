@@ -1,0 +1,52 @@
+name: Android CI
+
+on:
+  push:
+    branches: [ main, "feat/**" ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "zulu"
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Verify OpenTone Version & Package
+        run: ./gradlew :app:verifyOpenToneVersion --max-workers=2 --console=plain
+
+      - name: Run Unit Tests
+        run: ./gradlew :core:designsystem:testDebugUnitTest :app:testDebugUnitTest --max-workers=2 --console=plain
+
+      - name: Build Debug APK
+        run: ./gradlew :app:assembleDebug --max-workers=2 --console=plain
+
+      - name: Upload Vital Lint Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-vital-report
+          path: app/build/reports/lint-results-*.html
+          if-no-files-found: ignore

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,6 +70,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.ui.graphics.graphicsLayer
+import com.aerouslabs.opentone.core.designsystem.motion.DriftingAmbientBlobs
+import com.aerouslabs.opentone.core.designsystem.motion.LiveEqualizerBars
+import com.aerouslabs.opentone.core.designsystem.motion.OpenToneEmptyState
+import com.aerouslabs.opentone.core.designsystem.motion.OpenToneShimmerBox
+import com.aerouslabs.opentone.core.designsystem.motion.staggeredEntrance
 import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
 import com.aerouslabs.opentone.core.model.Album
 import com.aerouslabs.opentone.core.model.Artist
@@ -80,7 +90,7 @@ import com.aerouslabs.opentone.core.model.Track
 import com.aerouslabs.opentone.ui.viewmodel.DetailKind
 import com.aerouslabs.opentone.ui.viewmodel.ExploreViewModel
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
     onOpenDetail: (DetailKind, String) -> Unit,
@@ -92,7 +102,17 @@ fun SearchScreen(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     var activeMenuTrack by remember { mutableStateOf<Track?>(null) }
+    var firstLoadStaggered by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (firstLoadStaggered) {
+            kotlinx.coroutines.delay(500L)
+            firstLoadStaggered = false
+        }
+    }
     val listState = rememberLazyListState()
+    val headerParallax = remember(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        if (listState.firstVisibleItemIndex == 0) -(listState.firstVisibleItemScrollOffset * 0.2f) else -70f
+    }
 
     val quickQueries = remember(uiState.favoriteArtists, uiState.favoriteGenres) {
         (uiState.favoriteArtists.take(4) + uiState.favoriteGenres.take(4) + listOf(
@@ -111,28 +131,36 @@ fun SearchScreen(
         context.startActivity(Intent.createChooser(share, "Share track"))
     }
 
-    Box(
+    PullToRefreshBox(
+        isRefreshing = uiState.isSearching && uiState.searchQuery.isNotBlank(),
+        onRefresh = {
+            if (uiState.searchQuery.isNotBlank()) viewModel.onSearchQueryChange(uiState.searchQuery)
+            else viewModel.refresh()
+        },
         modifier = modifier
             .fillMaxSize()
             .background(palette.background),
     ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(bottom = 118.dp),
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            DriftingAmbientBlobs(intensity = 0.6f)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding(),
+                contentPadding = PaddingValues(bottom = 148.dp),
+            ) {
             item(key = "search_header") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .graphicsLayer { translationY = headerParallax }
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Text(
                         text = "Search",
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        style = MaterialTheme.typography.headlineMedium,
                         color = palette.onBackground,
                     )
                     Surface(
@@ -279,7 +307,7 @@ fun SearchScreen(
                             )
                         }
                     }
-                    items(uiState.recentHistory.distinctBy { it.track.id }.take(10), key = { "rec_${it.track.id.value}" }) { entry ->
+                    itemsIndexed(uiState.recentHistory.distinctBy { it.track.id }.take(10), key = { _, entry -> "rec_${entry.track.id.value}" }) { idx, entry ->
                         val track = entry.track
                         SearchResultRow(
                             track = track,
@@ -288,24 +316,20 @@ fun SearchScreen(
                             isDownloaded = track.id.value in uiState.downloadedIds,
                             onClick = { viewModel.onTrackPlayClick(track, uiState.recentHistory.map { it.track }) },
                             onMoreClick = { activeMenuTrack = track },
+                            modifier = Modifier.staggeredEntrance(index = idx, enabled = firstLoadStaggered),
                         )
                     }
                 }
             } else {
-                if (uiState.isSearching) {
-                    item(key = "search_spinner") {
-                        Box(
+                if (uiState.isSearching && uiState.searchTracks.isEmpty()) {
+                    items(4) {
+                        OpenToneShimmerBox(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 28.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(28.dp),
-                                strokeWidth = 2.5.dp,
-                                color = palette.primary,
-                            )
-                        }
+                                .padding(horizontal = 20.dp, vertical = 5.dp)
+                                .height(64.dp),
+                            shape = RoundedCornerShape(20.dp),
+                        )
                     }
                 }
 
@@ -340,26 +364,39 @@ fun SearchScreen(
                     }
                 }
 
-                item(key = "tracks_header") {
-                    Text(
-                        text = if (uiState.searchTracks.isEmpty() && !uiState.isSearching) "No matching tracks" else "Songs",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.onBackground,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                    )
-                }
+                if (!uiState.isSearching && uiState.searchTracks.isEmpty() && uiState.searchCollections.isEmpty()) {
+                    item(key = "search_empty") {
+                        OpenToneEmptyState(
+                            title = "No matching music",
+                            subtitle = "Try another song title, artist, or album keyword.",
+                            icon = Icons.Rounded.Search,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                    }
+                } else {
+                    item(key = "tracks_header") {
+                        Text(
+                            text = if (uiState.searchTracks.isEmpty()) "No matching tracks" else "Songs",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.onBackground,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                        )
+                    }
 
-                items(uiState.searchTracks, key = { "tab_search_${it.id.value}" }) { track ->
-                    SearchResultRow(
-                        track = track,
-                        isCurrent = uiState.playingTrackId == track.id.value,
-                        isPlaying = uiState.isPlaying && uiState.playingTrackId == track.id.value,
-                        isDownloaded = track.id.value in uiState.downloadedIds,
-                        onClick = { viewModel.onTrackPlayClick(track, uiState.searchTracks) },
-                        onMoreClick = { activeMenuTrack = track },
-                    )
+                    itemsIndexed(uiState.searchTracks, key = { _, it -> "tab_search_${it.id.value}" }) { idx, track ->
+                        SearchResultRow(
+                            track = track,
+                            isCurrent = uiState.playingTrackId == track.id.value,
+                            isPlaying = uiState.isPlaying && uiState.playingTrackId == track.id.value,
+                            isDownloaded = track.id.value in uiState.downloadedIds,
+                            onClick = { viewModel.onTrackPlayClick(track, uiState.searchTracks) },
+                            onMoreClick = { activeMenuTrack = track },
+                            modifier = Modifier.staggeredEntrance(index = idx, enabled = firstLoadStaggered),
+                        )
+                    }
                 }
             }
+        }
         }
     }
 
@@ -406,78 +443,79 @@ private fun SearchResultRow(
     isDownloaded: Boolean,
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val palette = LocalOpenTonePalette.current
-    Row(
-        modifier = Modifier
+    val activeTint = if (palette.isDark) palette.primary else palette.secondary
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (isCurrent) palette.primaryContainer.copy(alpha = 0.65f) else palette.surface,
+        border = BorderStroke(1.dp, if (isCurrent) palette.primary.copy(alpha = 0.45f) else palette.outlineVariant),
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (isCurrent) palette.primary.copy(alpha = if (palette.isDark) 0.14f else 0.08f) else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .defaultMinSize(minHeight = 64.dp)
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .bouncyPress(pressedScale = 0.96f, onClick = onClick),
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             TrackArtwork(
                 artwork = track.artwork,
                 contentDescription = track.title,
-                size = 52.dp,
+                size = 50.dp,
                 shape = RoundedCornerShape(14.dp),
             )
-            if (isCurrent) {
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.Black.copy(alpha = 0.42f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-        }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = track.title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = if (isCurrent) palette.primary else palette.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (isDownloaded) {
-                    Icon(
-                        imageVector = Icons.Rounded.DownloadDone,
-                        contentDescription = "Offline",
-                        tint = palette.primary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = track.artistLine.ifBlank { track.album?.title ?: "OpenTone" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.onSurfaceVariant,
+                    text = track.title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (isCurrent) activeTint else palette.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (isDownloaded) {
+                        Icon(
+                            imageVector = Icons.Rounded.DownloadDone,
+                            contentDescription = "Offline",
+                            tint = activeTint,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                    Text(
+                        text = track.artistLine.ifBlank { track.album?.title ?: "OpenTone" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-        }
-        IconButton(onClick = onMoreClick) {
-            Icon(
-                imageVector = Icons.Rounded.MoreHoriz,
-                contentDescription = "More options",
-                tint = palette.onSurfaceVariant,
-            )
+            if (isCurrent) {
+                Surface(shape = CircleShape, color = palette.primary.copy(alpha = 0.16f)) {
+                    Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                        LiveEqualizerBars(isPlaying = isPlaying, color = activeTint)
+                    }
+                }
+            }
+            IconButton(
+                onClick = onMoreClick,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreHoriz,
+                    contentDescription = "More options",
+                    tint = palette.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -499,14 +537,14 @@ private fun SearchCollectionCard(
     Column(
         modifier = Modifier
             .width(126.dp)
-            .bouncyPress(pressedScale = 0.95f, onClick = onClick),
+            .bouncyPress(pressedScale = 0.96f, onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         TrackArtwork(
             artwork = artwork,
             contentDescription = title,
             size = 126.dp,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
         )
         Text(
             text = title,

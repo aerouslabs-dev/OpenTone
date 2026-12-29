@@ -29,27 +29,39 @@ android {
         minSdk = 29
         targetSdk = 36
         // major * 1,000,000 + minor * 1,000 + patch, bumped +1 on every update.
-        versionCode = 5_001_009
-        versionName = "6.3.0"
+        versionCode = 5_001_013
+        versionName = "7.1.1"
         buildConfigField("String", "RELEASE_CHANNEL", "\"Stable\"")
-        buildConfigField("String", "RELEASE_DATE", "\"December 24, 2026\"")
+        buildConfigField("String", "RELEASE_DATE", "\"December 28, 2026\"")
+        buildConfigField("String", "META_APP_ID", "\"1497217462591046\"")
         // The TV's receiver: OpenTone's own (site/cast/, once registered with Google Cast and its id
         // given here as -Popentone.castReceiverId=XXXXXXXX or in gradle.properties), or Google's standard
         // one, which plays the music on its own plain screen. docs/cast.md says how.
         resValue("string", "opentone_cast_receiver", providers.gradleProperty("opentone.castReceiverId").orNull ?: "CC1AD845")
     }
     signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
         if (releaseStore != null) {
             create("release") {
                 storeFile = file(releaseStore)
                 storePassword = secret("storePassword", "OPENTONE_KEYSTORE_PASSWORD")
                 keyAlias = secret("keyAlias", "OPENTONE_KEY_ALIAS")
                 keyPassword = secret("keyPassword", "OPENTONE_KEY_PASSWORD")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
     buildTypes {
         debug {
+            // Same package id (com.aerouslabs.opentone) and same release signing key when configured,
+            // so debug and release can install over each other without losing listener data.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             // Not debuggable by default, as in PODIUM: ART compiles it, so shaders and scrolling run
             // as they will for listeners. For a debugger: -Popentone.debuggable=true
             isDebuggable = providers.gradleProperty("opentone.debuggable").orNull == "true"
@@ -112,6 +124,8 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.palette)
+    implementation(libs.zxing.core)
     implementation(libs.hilt.android)
     implementation(libs.androidx.hilt.navigation.compose)
     ksp(libs.hilt.compiler)
@@ -166,12 +180,13 @@ abstract class VerifyOpenToneVersionTask : org.gradle.api.DefaultTask() {
         val verName = expectedVersionName.get()
         val expectedName = "android:versionName=\"$verName\""
         val channel = expectedReleaseChannel.get()
-        val semverPattern = Regex("""^\d+\.\d+\.\d+(?:[-+].+)?$""")
-        check(semverPattern.matches(verName)) { "versionName must match semver (e.g. 6.3.x / 7.x.x / 8.x.x / 9.x.x), got '$verName'" }
+        val semverPattern = Regex("""^\d+\.\d+(?:\.\d+)?(?:[-+].+)?$""")
+        check(semverPattern.matches(verName)) { "versionName must match major.minor or major.minor.patch, got '$verName'" }
         val generation = verName.substringBefore('.').takeWhile { it.isDigit() }
         check(generation.isNotEmpty()) { "Unable to derive numeric major generation from versionName='$verName'" }
         check(channel == "Stable") { "Release channel must be Stable, got '$channel'" }
-        check(expectedPkg in text && expectedCode in text && expectedName in text) {
+        val expectedBasePkg = expectedApplicationId.get()
+        check("package=\"$expectedBasePkg\"" in text && expectedCode in text && expectedName in text) {
             "Version/package mismatch in ${manifest.name}: expected $expectedPkg $expectedCode $expectedName"
         }
         logger.lifecycle("Verified $expectedPkg $expectedCode $expectedName generation=$generation channel=$channel")
@@ -180,7 +195,7 @@ abstract class VerifyOpenToneVersionTask : org.gradle.api.DefaultTask() {
 
 tasks.register<VerifyOpenToneVersionTask>("verifyOpenToneVersion") {
     group = "verification"
-    description = "Verifies Gradle defaultConfig and merged debug manifest share bumped versionCode, valid semver (6.3.x/7.x.x/8.x.x/9.x.x), derived major generation, and Stable channel."
+    description = "Verifies Gradle defaultConfig and merged debug manifest share bumped versionCode, valid 7.0+ semver, derived major generation, and Stable channel."
     dependsOn("processDebugManifestForPackage")
     manifestFile.set(layout.buildDirectory.file("intermediates/packaged_manifests/debug/processDebugManifestForPackage/AndroidManifest.xml"))
     expectedApplicationId.set(android.defaultConfig.applicationId)

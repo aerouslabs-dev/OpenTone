@@ -2,7 +2,6 @@ package com.aerouslabs.opentone.ui.screens
 
 import android.content.Intent
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -10,7 +9,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,11 +19,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -35,6 +32,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.aerouslabs.opentone.core.designsystem.motion.DriftingAmbientBlobs
+import com.aerouslabs.opentone.core.designsystem.motion.logoScrollToTop
+import com.aerouslabs.opentone.core.designsystem.motion.rememberShouldAnimateLooping
+import com.aerouslabs.opentone.core.designsystem.motion.staggeredEntrance
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,6 +63,7 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -76,20 +79,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aerouslabs.opentone.BuildConfig
-import com.aerouslabs.opentone.R
 import com.aerouslabs.opentone.core.designsystem.glass.LocalReduceMotion
 import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
 import com.aerouslabs.opentone.core.model.Track
@@ -113,6 +114,8 @@ fun ExploreScreen(
     onOpenJournal: () -> Unit = {},
     onOpenAlbums: () -> Unit = {},
     onOpenLibrary: () -> Unit = {},
+    wrappedYear: Int? = null,
+    onOpenWrapped: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
@@ -127,15 +130,9 @@ fun ExploreScreen(
     var playlistTargetTrack by remember { mutableStateOf<Track?>(null) }
     var activeMenuTrack by remember { mutableStateOf<Track?>(null) }
     var newPlaylistTitle by remember { mutableStateOf("") }
+    var firstLoadStaggered by rememberSaveable { mutableStateOf(true) }
     val listState = rememberLazyListState()
 
-    val rootBg = when {
-        palette.isBlackGlass -> Color(0xFF000000)
-        palette.isDark -> Color(0xFF08121E)
-        else -> Color(0xFFF6F8FA)
-    }
-
-    // Recent vinyls drawn from user's listening history first, hydrated with featured/local fallback when empty
     val recentVinylTracks = remember(uiState.recentHistory, uiState.featuredTracks, uiState.localTracks) {
         val fromHistory = uiState.recentHistory
             .asSequence()
@@ -150,7 +147,6 @@ fun ExploreScreen(
         combined.take(10)
     }
 
-    // Favorite Artists row: saved favorite artists + catalog artists with resolved artist portraits & crisp monogram initial fallbacks
     val artistChips = remember(
         uiState.favoriteArtists,
         uiState.artistImages,
@@ -166,7 +162,6 @@ fun ExploreScreen(
             if (clean.isEmpty()) return
             val key = clean.lowercase()
             if (key in byLower) return
-            // Only use real resolved artist portraits here so album posters don't disguise artists
             val img = uiState.artistImages[key]
             byLower[key] = HomeArtistChip(
                 name = clean,
@@ -191,11 +186,17 @@ fun ExploreScreen(
         byLower.values.take(12).toList()
     }
 
-    val popularGridTracks = remember(uiState.featuredTracks, uiState.localTracks, showAllPopular) {
+    val popularTracks = remember(uiState.featuredTracks, uiState.localTracks, showAllPopular) {
         val pool = uiState.featuredTracks.ifEmpty { uiState.localTracks }
-        if (showAllPopular) pool.take(12) else pool.take(6)
+        if (showAllPopular) pool.take(12) else pool.take(5)
     }
-    val popularRows = remember(popularGridTracks) { popularGridTracks.chunked(3) }
+
+    androidx.compose.runtime.LaunchedEffect(popularTracks.isNotEmpty()) {
+        if (popularTracks.isNotEmpty() && firstLoadStaggered) {
+            kotlinx.coroutines.delay(500L)
+            firstLoadStaggered = false
+        }
+    }
 
     fun shareTrack(track: Track) {
         val share = Intent(Intent.ACTION_SEND)
@@ -204,122 +205,123 @@ fun ExploreScreen(
         context.startActivity(Intent.createChooser(share, "Share track"))
     }
 
-    Box(
+    val headerParallax = remember(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        if (listState.firstVisibleItemIndex == 0) -(listState.firstVisibleItemScrollOffset * 0.22f) else -120f
+    }
+    val logoScrollModifier = Modifier.logoScrollToTop(listState = listState)
+
+    PullToRefreshBox(
+        isRefreshing = uiState.isLoading && recentVinylTracks.isNotEmpty(),
+        onRefresh = viewModel::refresh,
         modifier = modifier
             .fillMaxSize()
-            .background(rootBg),
+            .background(palette.background),
     ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(bottom = 148.dp),
-        ) {
-            // Minimal header matching 1000010650.png: dark-adaptive brand mark + read-only DP on left, BOTH Settings gear & menu side-by-side on right
-            item(key = "home_top_bar") {
-                HomeTopBar(
-                    profileName = uiState.profileName,
-                    profileAvatarPath = uiState.profileAvatarPath,
-                    incognitoMode = uiState.incognitoMode,
-                    onProfileClick = onOpenJournal,
-                    onMenuClick = { menuSheetOpen = true },
-                    onSettingsClick = onOpenSettings,
-                )
-            }
-
-            // Shelf 1: Your recent Vinyls matching 1000010650.png proportions & shelf ledge
-            item(key = "recent_vinyls_header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Your recent Vinyls",
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.4).sp,
-                        ),
-                        color = palette.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (uiState.recentHistory.isNotEmpty()) {
-                        Text(
-                            text = "Journal",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = palette.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable(onClick = onOpenJournal)
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-            }
-
-            if (recentVinylTracks.isNotEmpty()) {
-                item(key = "recent_vinyls_shelf") {
-                    RecentVinylsShelf(
+        Box(modifier = Modifier.fillMaxSize()) {
+            DriftingAmbientBlobs(intensity = 0.65f)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 160.dp),
+            ) {
+                // Teal rounded-bottom header + overlapping "Your recent Vinyls" cards matching the v6.4 concept
+                item(key = "home_hero_header") {
+                    HomeTealHeroSection(
+                        profileName = uiState.profileName,
+                        profileAvatarPath = uiState.profileAvatarPath,
+                        incognitoMode = uiState.incognitoMode,
                         tracks = recentVinylTracks,
+                        isLoading = uiState.isLoading,
                         playingTrackId = uiState.playingTrackId,
                         isPlaying = uiState.isPlaying,
                         reduceMotion = reduceMotion,
+                        hasHistory = uiState.recentHistory.isNotEmpty(),
+                        parallaxOffset = headerParallax,
+                        logoModifier = logoScrollModifier,
+                        onProfileClick = onOpenJournal,
+                        onSettingsClick = onOpenSettings,
+                        onMenuClick = { menuSheetOpen = true },
+                        onJournalClick = onOpenJournal,
                         onTrackClick = { track -> viewModel.onTrackPlayClick(track, recentVinylTracks) },
                         onTrackLongMenu = { track -> activeMenuTrack = track },
                     )
                 }
-            } else if (uiState.isLoading) {
-                item(key = "recent_vinyls_loading") {
-                    Box(
+
+            // Seasonal OpenTone Wrapped Banner (5 Dec – 10 Jan inclusive only)
+            if (wrappedYear != null) {
+                item(key = "wrapped_banner") {
+                    Surface(
+                        onClick = onOpenWrapped,
+                        shape = RoundedCornerShape(22.dp),
+                        color = palette.darkPanel,
+                        border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.50f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(156.dp),
-                        contentAlignment = Alignment.Center,
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                            .bouncyPress(pressedScale = 0.96f),
                     ) {
-                        CircularProgressIndicator(color = palette.primary)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            OpenToneBrandLogo(
+                                navyColor = Color.White,
+                                tealColor = palette.primary,
+                                modifier = Modifier.size(34.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Your Wrapped $wrappedYear",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.onDarkPanel,
+                                )
+                                Text(
+                                    text = "Explore your real year in music",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.onDarkPanel.copy(alpha = 0.78f),
+                                )
+                            }
+                            Text(
+                                text = "Open →",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = palette.primary,
+                            )
+                        }
                     }
                 }
             }
 
-            // Shelf 2: Favorite Artists circular row (replacing "What the world is listening")
+            // Favorite Artists circular row
             if (artistChips.isNotEmpty()) {
                 item(key = "favorite_artists_header") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
+                            .padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = "Favorite Artists",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.2).sp,
-                            ),
+                            style = MaterialTheme.typography.titleLarge,
                             color = palette.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
-                        Surface(
+                        IconButton(
                             onClick = { showArtistsInfoDialog = true },
-                            shape = CircleShape,
-                            color = if (palette.isDark) Color.White.copy(alpha = 0.08f) else Color.White,
-                            border = BorderStroke(1.dp, palette.outlineVariant.copy(alpha = 0.45f)),
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .bouncyPress(),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Info,
-                                    contentDescription = "About favorite artists",
-                                    tint = palette.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = "About favorite artists",
+                                tint = palette.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }
@@ -329,10 +331,12 @@ fun ExploreScreen(
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(artistChips, key = { "fav_artist_${it.name}" }) { chip ->
+                        itemsIndexed(artistChips, key = { _, it -> "fav_artist_${it.name}" }) { idx, chip ->
                             Column(
                                 modifier = Modifier
-                                    .width(68.dp)
+                                    .width(70.dp)
+                                    .staggeredEntrance(index = idx, enabled = firstLoadStaggered)
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .bouncyPress(pressedScale = 0.92f) {
                                         val target = if (!chip.artistId.isNullOrBlank()) {
                                             "${chip.artistId}||${chip.name}"
@@ -342,29 +346,26 @@ fun ExploreScreen(
                                         onOpenDetail(DetailKind.ARTIST, target)
                                     },
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = if (palette.isDark) Color(0xFF132234) else Color.White,
+                                    color = palette.surface,
                                     shadowElevation = if (palette.isDark) 2.dp else 5.dp,
-                                    border = BorderStroke(
-                                        width = 1.5.dp,
-                                        color = if (palette.isDark) Color.White.copy(alpha = 0.12f) else Color.White,
-                                    ),
-                                    modifier = Modifier.size(62.dp),
+                                    border = BorderStroke(1.5.dp, palette.outlineVariant),
+                                    modifier = Modifier.size(64.dp),
                                 ) {
                                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(3.dp)) {
                                         ArtistPortraitAvatar(
                                             name = chip.name,
                                             imageUrl = chip.imageUrl,
-                                            size = 56.dp,
+                                            size = 58.dp,
                                         )
                                     }
                                 }
                                 Text(
                                     text = chip.name,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = palette.onBackground,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -375,81 +376,77 @@ fun ExploreScreen(
                 }
             }
 
-            // Shelf 3: Compact Popular Today 3-column grid matching 1000010650.png
-            if (popularRows.isNotEmpty()) {
+            // Popular Today clean song rows matching the concept rhythm
+            if (popularTracks.isNotEmpty()) {
                 item(key = "popular_today_header") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 10.dp),
+                            .padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = "Popular Today",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.2).sp,
-                            ),
+                            style = MaterialTheme.typography.titleLarge,
                             color = palette.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
-                        if (uiState.featuredTracks.size > 6) {
-                            Text(
-                                text = if (showAllPopular) "show less" else "view all",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = palette.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { showAllPopular = !showAllPopular }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
-                }
-
-                itemsIndexed(popularRows, key = { idx, row -> "pop_row_${idx}_${row.firstOrNull()?.id?.value.orEmpty()}" }) { _, rowTracks ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(11.dp),
-                    ) {
-                        for (col in 0 until 3) {
-                            val track = rowTracks.getOrNull(col)
-                            if (track != null) {
-                                PopularTodayGridCard(
-                                    track = track,
-                                    isCurrent = uiState.playingTrackId == track.id.value,
-                                    isPlaying = uiState.isPlaying && uiState.playingTrackId == track.id.value,
-                                    onClick = { viewModel.onTrackPlayClick(track, popularGridTracks) },
-                                    onLongClick = { activeMenuTrack = track },
-                                    modifier = Modifier.weight(1f),
+                        if (uiState.featuredTracks.size > 5) {
+                            TextButton(
+                                onClick = { showAllPopular = !showAllPopular },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
+                                Text(
+                                    text = if (showAllPopular) "Show less" else "View all",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (palette.isDark) palette.primary else palette.secondary,
                                 )
-                            } else {
-                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
                 }
+
+                itemsIndexed(popularTracks, key = { _, it -> "pop_row_${it.id.value}" }) { idx, track ->
+                    val dlState = when {
+                        track.id.value in uiState.downloadedIds -> TrackDownloadState.DOWNLOADED
+                        track.id.value in uiState.downloadingIds -> TrackDownloadState.DOWNLOADING
+                        else -> TrackDownloadState.NONE
+                    }
+                    OpenToneTrackRow(
+                        track = track,
+                        isCurrent = uiState.playingTrackId == track.id.value,
+                        isPlaying = uiState.isPlaying && uiState.playingTrackId == track.id.value,
+                        onPlayClick = { viewModel.onTrackPlayClick(track, popularTracks) },
+                        isLiked = track.id.value in uiState.likedIds,
+                        downloadState = dlState,
+                        onAddToQueue = { viewModel.addToQueue(track) },
+                        onPlayNext = { viewModel.playNext(track) },
+                        onToggleLike = { viewModel.toggleLike(track) },
+                        onToggleDownload = { viewModel.toggleDownload(track) },
+                        modifier = Modifier
+                            .padding(horizontal = 20.dp, vertical = 4.dp)
+                            .staggeredEntrance(index = idx, enabled = firstLoadStaggered),
+                    )
+                }
             }
 
-            // Shelf 4: Compact Shortcuts row matching 1000010650.png proportions
+            // Shortcuts row
             item(key = "shortcuts_header") {
                 Text(
                     text = "Shortcuts",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.2).sp,
-                    ),
+                    style = MaterialTheme.typography.titleLarge,
                     color = palette.onBackground,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 10.dp),
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 10.dp),
                 )
             }
 
             item(key = "shortcuts_row") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(11.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item(key = "sc_downloads") {
                         HomeShortcutCard(
@@ -458,7 +455,8 @@ fun ExploreScreen(
                             icon = Icons.Rounded.LibraryMusic,
                             containerColor = palette.surface,
                             contentColor = palette.onSurface,
-                            badgeColor = Color(0xFF0CA396),
+                            badgeColor = palette.primary,
+                            badgeContentColor = palette.onPrimary,
                             onClick = onOpenLibrary,
                         )
                     }
@@ -467,9 +465,10 @@ fun ExploreScreen(
                             title = "Journal",
                             subtitle = "Streak & heatmap",
                             icon = Icons.Rounded.History,
-                            containerColor = Color(0xFF0CA396),
-                            contentColor = Color.White,
-                            badgeColor = Color(0xFF0B1A2E),
+                            containerColor = palette.primary,
+                            contentColor = palette.onPrimary,
+                            badgeColor = palette.navyPanel,
+                            badgeContentColor = palette.onNavyPanel,
                             onClick = onOpenJournal,
                         )
                     }
@@ -478,9 +477,10 @@ fun ExploreScreen(
                             title = "Equalizer",
                             subtitle = "Bass & acoustics",
                             icon = Icons.Rounded.Equalizer,
-                            containerColor = Color(0xFF0B1A2E),
-                            contentColor = Color.White,
-                            badgeColor = Color(0xFF0CA396),
+                            containerColor = palette.navyPanel,
+                            contentColor = palette.onNavyPanel,
+                            badgeColor = palette.primary,
+                            badgeContentColor = palette.onPrimary,
                             onClick = onOpenEqualizer,
                         )
                     }
@@ -489,14 +489,16 @@ fun ExploreScreen(
                             title = "Private Mode",
                             subtitle = if (uiState.incognitoMode) "Active now" else "Pause history",
                             icon = Icons.Rounded.VisibilityOff,
-                            containerColor = if (uiState.incognitoMode) Color(0xFF143547) else palette.surface,
-                            contentColor = if (uiState.incognitoMode) Color.White else palette.onSurface,
-                            badgeColor = if (uiState.incognitoMode) Color(0xFF2ED3C4) else Color(0xFF0B1A2E),
+                            containerColor = if (uiState.incognitoMode) palette.primaryContainer else palette.surface,
+                            contentColor = if (uiState.incognitoMode) palette.onPrimaryContainer else palette.onSurface,
+                            badgeColor = palette.navyPanel,
+                            badgeContentColor = palette.onNavyPanel,
                             onClick = viewModel::toggleIncognito,
                         )
                     }
                 }
             }
+        }
         }
     }
 
@@ -648,7 +650,8 @@ fun ExploreScreen(
                     shape = CircleShape,
                     color = palette.primary,
                     modifier = Modifier
-                        .size(44.dp)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .size(48.dp)
                         .bouncyPress {
                             if (newPlaylistTitle.isNotBlank()) {
                                 viewModel.createPlaylistAndAdd(newPlaylistTitle, targetTrack)
@@ -658,7 +661,7 @@ fun ExploreScreen(
                         },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Create playlist", tint = Color.White)
+                        Icon(Icons.Rounded.Add, contentDescription = "Create playlist", tint = palette.onPrimary)
                     }
                 }
             }
@@ -674,6 +677,7 @@ fun ExploreScreen(
                             color = palette.surfaceContainer,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
                                 .bouncyPress(pressedScale = 0.97f) {
                                     viewModel.addTrackToPlaylist(pl.id, targetTrack)
                                     playlistTargetTrack = null
@@ -709,21 +713,192 @@ fun ExploreScreen(
 }
 
 @Composable
+private fun HomeTealHeroSection(
+    profileName: String?,
+    profileAvatarPath: String?,
+    incognitoMode: Boolean,
+    tracks: List<Track>,
+    isLoading: Boolean,
+    playingTrackId: String?,
+    isPlaying: Boolean,
+    reduceMotion: Boolean,
+    hasHistory: Boolean,
+    parallaxOffset: Float = 0f,
+    logoModifier: Modifier = Modifier,
+    onProfileClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onMenuClick: () -> Unit,
+    onJournalClick: () -> Unit,
+    onTrackClick: (Track) -> Unit,
+    onTrackLongMenu: (Track) -> Unit,
+) {
+    val palette = LocalOpenTonePalette.current
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        // Teal rounded-bottom backdrop sitting behind top bar + upper half of Recent Vinyls cards
+        Surface(
+            color = palette.headerContainer,
+            shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .matchParentSize()
+                .padding(bottom = 76.dp)
+                .graphicsLayer {
+                    translationY = if (reduceMotion) 0f else parallaxOffset
+                },
+            shadowElevation = if (palette.isDark) 0.dp else 4.dp,
+        ) {}
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding(),
+        ) {
+            HomeTopBar(
+                profileName = profileName,
+                profileAvatarPath = profileAvatarPath,
+                incognitoMode = incognitoMode,
+                logoModifier = logoModifier,
+                onProfileClick = onProfileClick,
+                onMenuClick = onMenuClick,
+                onSettingsClick = onSettingsClick,
+            )
+
+            Spacer(Modifier.height(6.dp))
+
+            // Vertical section label on left + overlapping "Your recent Vinyls" cards (NO stray strip below)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(44.dp)
+                        .padding(start = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Surface(
+                        onClick = if (hasHistory) onJournalClick else onMenuClick,
+                        shape = CircleShape,
+                        color = palette.headerBadgeContainer,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
+                            .size(34.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = "Recent Vinyls",
+                                tint = palette.onHeaderContainer,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+                    }
+
+                    VerticalSectionLabel(
+                        text = "Your recent Vinyls",
+                        color = palette.onHeaderContainer,
+                        modifier = Modifier.padding(vertical = 2.dp),
+                    )
+                }
+
+                if (tracks.isNotEmpty()) {
+                    LazyRow(
+                        contentPadding = PaddingValues(start = 4.dp, end = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        items(tracks, key = { "vinyl_card_${it.id.value}" }) { track ->
+                            RecentVinylCard(
+                                track = track,
+                                isCurrent = playingTrackId == track.id.value,
+                                isPlaying = isPlaying && playingTrackId == track.id.value,
+                                reduceMotion = reduceMotion,
+                                onClick = { onTrackClick(track) },
+                                onLongClick = { onTrackLongMenu(track) },
+                            )
+                        }
+                    }
+                } else if (isLoading) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(210.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(color = palette.onHeaderContainer)
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = palette.surface,
+                        border = BorderStroke(1.dp, palette.outlineVariant),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 20.dp)
+                            .height(206.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(20.dp)) {
+                            Text(
+                                text = "Play any track to fill your recent Vinyls",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VerticalSectionLabel(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Layout(
+        modifier = modifier,
+        content = {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = color,
+                maxLines = 1,
+                softWrap = false,
+            )
+        },
+    ) { measurables, constraints ->
+        val placeable = measurables.first().measure(
+            constraints.copy(minWidth = 0, minHeight = 0, maxWidth = constraints.maxHeight, maxHeight = constraints.maxWidth),
+        )
+        layout(placeable.height, placeable.width) {
+            placeable.placeWithLayer(
+                x = (placeable.height - placeable.width) / 2,
+                y = (placeable.width - placeable.height) / 2,
+            ) {
+                rotationZ = -90f
+            }
+        }
+    }
+}
+
+@Composable
 private fun HomeTopBar(
     profileName: String?,
     profileAvatarPath: String?,
     incognitoMode: Boolean,
+    logoModifier: Modifier = Modifier,
     onProfileClick: () -> Unit,
     onMenuClick: () -> Unit,
     onSettingsClick: () -> Unit,
 ) {
     val palette = LocalOpenTonePalette.current
-    val pillBg = if (palette.isDark) Color(0xFF132234) else Color.White
-    val pillBorder = if (palette.isDark) Color.White.copy(alpha = 0.12f) else Color(0xFF0B1A2E).copy(alpha = 0.08f)
-    val logoSurfaceBg = if (palette.isDark) Color(0xFF0E1D2D) else Color(0xFFF3F8FB)
-    val logoRimColor = if (palette.isDark) Color(0xFF2ED3C4).copy(alpha = 0.24f) else Color(0xFF0CA396).copy(alpha = 0.28f)
-    val logoOuterNavy = if (palette.isDark) Color(0xFFDCEAF6) else Color(0xFF0B1A2E)
-    val logoInnerTeal = if (palette.isDark) Color(0xFF2ED3C4) else Color(0xFF0CA396)
+    val badgeBg = palette.headerBadgeContainer
 
     Row(
         modifier = Modifier
@@ -732,7 +907,6 @@ private fun HomeTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Dark-adaptive brand mark + read-only user DP avatar & greeting (zero DP picker triggers, no Search, no Quick Mix)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -740,28 +914,35 @@ private fun HomeTopBar(
                 .weight(1f)
                 .padding(end = 10.dp),
         ) {
-            Surface(
-                shape = CircleShape,
-                color = logoSurfaceBg,
-                border = BorderStroke(1.dp, logoRimColor),
-                shadowElevation = if (palette.isDark) 2.dp else 4.dp,
+            Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .bouncyPress(pressedScale = 0.92f, onClick = onMenuClick),
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .then(logoModifier),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    OpenToneBrandLogo(
-                        navyColor = logoOuterNavy,
-                        tealColor = logoInnerTeal,
-                        modifier = Modifier.size(24.dp),
-                    )
+                Surface(
+                    shape = CircleShape,
+                    color = palette.surface,
+                    border = BorderStroke(1.dp, palette.onHeaderContainer.copy(alpha = 0.2f)),
+                    shadowElevation = if (palette.isDark) 2.dp else 4.dp,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        OpenToneBrandLogo(
+                            navyColor = palette.logoOuter,
+                            tealColor = palette.logoInner,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
                 }
             }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.bouncyPress(pressedScale = 0.96f, onClick = onProfileClick),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .bouncyPress(pressedScale = 0.96f, onClick = onProfileClick),
             ) {
                 UserProfileAvatar(
                     avatarPath = profileAvatarPath,
@@ -773,37 +954,35 @@ private fun HomeTopBar(
                     text = when {
                         incognitoMode -> "Private Session"
                         !profileName.isNullOrBlank() -> "Hi, $profileName"
-                        else -> "OpenTone"
+                        else -> "Hi, Listener"
                     },
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (incognitoMode) palette.primary else palette.onBackground,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.onHeaderContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
 
-        // Direct Settings gear and Overflow Menu side-by-side
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Surface(
                 onClick = onSettingsClick,
                 shape = CircleShape,
-                color = pillBg,
-                border = BorderStroke(1.dp, pillBorder),
-                shadowElevation = if (palette.isDark) 2.dp else 5.dp,
+                color = badgeBg,
                 modifier = Modifier
-                    .size(38.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .size(44.dp)
                     .bouncyPress(pressedScale = 0.92f),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Settings,
                         contentDescription = "Settings",
-                        tint = palette.onSurface,
-                        modifier = Modifier.size(19.dp),
+                        tint = palette.onHeaderContainer,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -811,19 +990,18 @@ private fun HomeTopBar(
             Surface(
                 onClick = onMenuClick,
                 shape = CircleShape,
-                color = pillBg,
-                border = BorderStroke(1.dp, pillBorder),
-                shadowElevation = if (palette.isDark) 2.dp else 5.dp,
+                color = badgeBg,
                 modifier = Modifier
-                    .size(38.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .size(44.dp)
                     .bouncyPress(pressedScale = 0.92f),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Menu,
                         contentDescription = "Menu",
-                        tint = palette.onSurface,
-                        modifier = Modifier.size(19.dp),
+                        tint = palette.onHeaderContainer,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -833,234 +1011,143 @@ private fun HomeTopBar(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RecentVinylsShelf(
-    tracks: List<Track>,
-    playingTrackId: String?,
-    isPlaying: Boolean,
-    reduceMotion: Boolean,
-    onTrackClick: (Track) -> Unit,
-    onTrackLongMenu: (Track) -> Unit,
-) {
-    val palette = LocalOpenTonePalette.current
-    val shelfBg = when {
-        palette.isBlackGlass -> Color(0xFF0D111A)
-        palette.isDark -> Color(0xFF102030)
-        else -> Color.White
-    }
-    val shelfRim = if (palette.isDark) Color.White.copy(alpha = 0.08f) else Color(0xFF0B1A2E).copy(alpha = 0.08f)
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // Standing vinyl sleeves seated cleanly onto the white/elevated shelf ledge matching 1000010650.png
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Surface(
-                color = shelfBg,
-                shadowElevation = if (palette.isDark) 2.dp else 10.dp,
-                border = BorderStroke(0.75.dp, shelfRim),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(18.dp)
-                    .align(Alignment.BottomCenter),
-            ) {}
-
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-            ) {
-                items(tracks, key = { "vinyl_${it.id.value}" }) { track ->
-                    val isCurrent = playingTrackId == track.id.value
-                    val vinylSpin = if (isCurrent && isPlaying && !reduceMotion) {
-                        val inf = rememberInfiniteTransition(label = "shelfSpin_${track.id.value}")
-                        inf.animateFloat(
-                            initialValue = 0f,
-                            targetValue = 360f,
-                            animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing)),
-                            label = "spin",
-                        ).value
-                    } else {
-                        0f
-                    }
-                    val peekOffsetDp by animateFloatAsState(
-                        targetValue = if (isCurrent && isPlaying) 44f else 34f,
-                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
-                        label = "vinylPeek_${track.id.value}",
-                    )
-
-                    Column(
-                        modifier = Modifier
-                            .width(160.dp)
-                            .combinedClickable(
-                                onClick = { onTrackClick(track) },
-                                onLongClick = { onTrackLongMenu(track) },
-                            ),
-                        horizontalAlignment = Alignment.Start,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(160.dp)
-                                .height(120.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Canvas(
-                                modifier = Modifier
-                                    .size(108.dp)
-                                    .offset(x = peekOffsetDp.dp)
-                                    .graphicsLayer { rotationZ = vinylSpin },
-                            ) {
-                                drawCircle(color = Color(0xFF0B1A2E))
-                                drawCircle(
-                                    color = Color.White.copy(alpha = 0.10f),
-                                    radius = size.minDimension * 0.42f,
-                                    style = Stroke(width = 1.dp.toPx()),
-                                )
-                                drawCircle(
-                                    color = Color(0xFF0CA396).copy(alpha = 0.45f),
-                                    radius = size.minDimension * 0.30f,
-                                    style = Stroke(width = 1.dp.toPx()),
-                                )
-                                drawCircle(color = Color(0xFF0CA396), radius = 14.dp.toPx())
-                                drawCircle(color = Color(0xFF0B1A2E), radius = 4.dp.toPx())
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .size(118.dp)
-                                    .shadow(
-                                        elevation = if (palette.isDark) 6.dp else 12.dp,
-                                        shape = RoundedCornerShape(12.dp),
-                                        clip = false,
-                                    ),
-                            ) {
-                                TrackArtwork(
-                                    artwork = track.artwork,
-                                    contentDescription = track.title,
-                                    size = 118.dp,
-                                    shape = RoundedCornerShape(12.dp),
-                                )
-                                if (isCurrent) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = Color(0xFF0CA396),
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(6.dp)
-                                            .size(22.dp),
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(13.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            text = track.title,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = if (isCurrent) Color(0xFF0CA396) else palette.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = track.artistLine.ifBlank { track.album?.title ?: "OpenTone" },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun PopularTodayGridCard(
+private fun RecentVinylCard(
     track: Track,
     isCurrent: Boolean,
     isPlaying: Boolean,
+    reduceMotion: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val palette = LocalOpenTonePalette.current
-    Column(
-        modifier = modifier
+    val shouldAnimateSpin = rememberShouldAnimateLooping(isCurrent && isPlaying && !reduceMotion)
+    val spinRotation = if (shouldAnimateSpin) {
+        val inf = rememberInfiniteTransition(label = "vinylSpin_${track.id.value}")
+        inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing)),
+            label = "vinylAngle",
+        ).value
+    } else {
+        0f
+    }
+    val playIconTint = if (palette.isDark) palette.primary else palette.secondary
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = palette.navyPanel,
+        border = BorderStroke(
+            width = if (isCurrent) 2.dp else 1.dp,
+            color = if (isCurrent) palette.primary else palette.outlineVariant,
+        ),
+        shadowElevation = if (palette.isDark) 4.dp else 10.dp,
+        modifier = Modifier
+            .width(178.dp)
+            .height(214.dp)
+            .shadow(
+                elevation = if (palette.isDark) 4.dp else 10.dp,
+                shape = RoundedCornerShape(20.dp),
+            )
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
             ),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = palette.surface,
-            shadowElevation = if (palette.isDark) 2.dp else 6.dp,
-            border = if (isCurrent) {
-                BorderStroke(1.8.dp, Color(0xFF0CA396))
-            } else {
-                BorderStroke(0.75.dp, palette.outlineVariant.copy(alpha = 0.42f))
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f),
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                TrackArtwork(
-                    artwork = track.artwork,
-                    contentDescription = track.title,
-                    size = 112.dp,
+        Box(modifier = Modifier.fillMaxSize()) {
+            TrackArtwork(
+                artwork = track.artwork,
+                contentDescription = track.title,
+                size = 214.dp,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            // Dark-navy bottom gradient scrim for legible white metadata
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.48f to Color.Transparent,
+                            1.0f to palette.navyPanel.copy(alpha = 0.92f),
+                        ),
+                    ),
+            )
+
+            if (isCurrent) {
+                Surface(
+                    shape = CircleShape,
+                    color = palette.navyPanel.copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, palette.primary),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                        .size(28.dp)
+                        .graphicsLayer { rotationZ = spinRotation },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = "Active track",
+                            tint = palette.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = palette.onNavyPanel,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = track.artistLine.ifBlank { track.album?.title ?: "OpenTone" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.onNavyPanelMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                // Concept-style white/surface rounded-square play button with 48.dp touch target
+                Surface(
+                    onClick = onClick,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxSize(),
-                )
-                if (isCurrent) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xFF0CA396),
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(6.dp)
-                            .size(24.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
+                    color = palette.surface,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .size(48.dp)
+                        .bouncyPress(pressedScale = 0.90f),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause ${track.title}" else "Play ${track.title}",
+                            tint = playIconTint,
+                            modifier = Modifier.size(22.dp),
+                        )
                     }
                 }
             }
         }
-        Text(
-            text = track.title,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            color = if (isCurrent) Color(0xFF0CA396) else palette.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = track.artistLine.ifBlank { track.album?.title ?: "OpenTone" },
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -1072,47 +1159,45 @@ private fun HomeShortcutCard(
     containerColor: Color,
     contentColor: Color,
     badgeColor: Color,
+    badgeContentColor: Color,
     onClick: () -> Unit,
 ) {
     val palette = LocalOpenTonePalette.current
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = containerColor,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (palette.isDark) Color.White.copy(alpha = 0.09f) else Color(0xFF0B1A2E).copy(alpha = 0.06f),
-        ),
+        border = BorderStroke(1.dp, palette.outlineVariant),
         shadowElevation = if (palette.isDark) 2.dp else 5.dp,
         modifier = Modifier
-            .width(120.dp)
-            .height(92.dp)
+            .width(128.dp)
+            .height(96.dp)
             .bouncyPress(pressedScale = 0.94f, onClick = onClick),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(11.dp),
+                .padding(12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.Start,
         ) {
             Surface(
                 shape = CircleShape,
                 color = badgeColor,
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.size(32.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = title,
-                        tint = Color.White,
+                        tint = badgeContentColor,
                         modifier = Modifier.size(16.dp),
                     )
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = contentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1120,7 +1205,7 @@ private fun HomeShortcutCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = contentColor.copy(alpha = 0.72f),
+                    color = contentColor.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

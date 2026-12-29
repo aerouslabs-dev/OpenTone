@@ -37,6 +37,7 @@ data class SettingsUiState(
     val floatingLyrics: Boolean = false,
     val dynamicArtTheme: Boolean = true,
     val incognitoMode: Boolean = false,
+    val reduceMotion: Boolean = false,
     val haptics: Boolean = true,
     val eqActiveName: String = "Flat",
     val isSignedIn: Boolean = false,
@@ -77,6 +78,7 @@ class SettingsViewModel @Inject constructor(
         settings.dynamicArtTheme,
         settings.incognitoMode,
         settings.profileAvatarPath,
+        settings.reduceMotion,
     ) { values ->
         val eqOn = values[12] as Boolean
         val eqProfile = values[13] as com.aerouslabs.opentone.core.model.EqProfile
@@ -101,6 +103,7 @@ class SettingsViewModel @Inject constructor(
             floatingLyrics = values[17] as Boolean,
             dynamicArtTheme = values[18] as Boolean,
             incognitoMode = values[19] as Boolean,
+            reduceMotion = values[21] as Boolean,
             haptics = values[11] as Boolean,
             eqActiveName = if (eqOn) eqProfile.name else if (values[4] as Boolean) "Rich Bass" else "Flat",
             isSignedIn = values[14] != null,
@@ -122,6 +125,7 @@ class SettingsViewModel @Inject constructor(
     fun setFloatingLyrics(on: Boolean) = settings.setFloatingLyrics(on)
     fun setDynamicArtTheme(on: Boolean) = settings.setDynamicArtTheme(on)
     fun setIncognitoMode(on: Boolean) = settings.setIncognitoMode(on)
+    fun setReduceMotion(on: Boolean) = settings.setReduceMotion(on)
     fun setHaptics(on: Boolean) = settings.setHaptics(on)
     fun signOut() = account.signOut()
 

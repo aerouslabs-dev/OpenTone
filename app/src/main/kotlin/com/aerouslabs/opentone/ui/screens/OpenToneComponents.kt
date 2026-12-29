@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
@@ -35,7 +37,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +45,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -87,6 +91,11 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.size.Precision
+import com.aerouslabs.opentone.core.designsystem.motion.LiveEqualizerBars
+import com.aerouslabs.opentone.core.designsystem.motion.LocalHapticsEnabled
+import com.aerouslabs.opentone.core.designsystem.motion.OpenToneMotionTokens
+import com.aerouslabs.opentone.core.designsystem.motion.opentonePress
+import com.aerouslabs.opentone.core.designsystem.motion.staggeredEntrance
 import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
 import com.aerouslabs.opentone.core.designsystem.theme.Motion
 import com.aerouslabs.opentone.core.model.Artwork
@@ -219,11 +228,12 @@ fun ArtistPortraitAvatar(
             .joinToString("")
             .ifEmpty { "♪" }
     }
+    val palette = LocalOpenTonePalette.current
     val swatchIndex = remember(name) { (name.hashCode() and 0x7fffffff) % 3 }
     val fallbackGradient = when (swatchIndex) {
-        0 -> Brush.linearGradient(listOf(Color(0xFF0B1A2E), Color(0xFF0CA396)))
-        1 -> Brush.linearGradient(listOf(Color(0xFF102A43), Color(0xFF14B8A6)))
-        else -> Brush.linearGradient(listOf(Color(0xFF0F3A4C), Color(0xFF0B1A2E)))
+        0 -> Brush.linearGradient(listOf(palette.navyPanel, palette.primary))
+        1 -> Brush.linearGradient(listOf(palette.secondary, palette.primaryContainer))
+        else -> Brush.linearGradient(listOf(palette.surfaceContainerHigh, palette.navyPanel))
     }
 
     Box(
@@ -298,10 +308,11 @@ fun UserProfileAvatar(
             ?.joinToString("")
             .orEmpty()
     }
+    val palette = LocalOpenTonePalette.current
     val bgBrush = if (incognitoMode) {
-        Brush.linearGradient(listOf(Color(0xFF334155), Color(0xFF0F172A)))
+        Brush.linearGradient(listOf(palette.surfaceContainerHigh, palette.navyPanel))
     } else {
-        Brush.linearGradient(listOf(Color(0xFF0CA396), Color(0xFF0B1A2E)))
+        Brush.linearGradient(listOf(palette.primary, palette.navyPanel))
     }
 
     Box(
@@ -373,35 +384,29 @@ fun OpenToneTrackRow(
 ) {
     val palette = LocalOpenTonePalette.current
     val activePlaying = isCurrent && isPlaying
+    val activeTint = if (palette.isDark) palette.primary else palette.secondary
     val containerColor by animateColorAsState(
         targetValue = if (isCurrent) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (palette.isDark) 0.45f else 0.55f)
+            palette.primaryContainer.copy(alpha = if (palette.isDark) 0.45f else 0.7f)
         } else {
-            MaterialTheme.colorScheme.surface
+            palette.surface
         },
         label = "rowContainer",
-    )
-    val pillBg by animateColorAsState(
-        targetValue = if (activePlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-        label = "pillBg",
-    )
-    val pillFg by animateColorAsState(
-        targetValue = if (activePlaying) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        label = "pillFg",
     )
     var menuOpen by remember { mutableStateOf(false) }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onPlayClick),
-        shape = MaterialTheme.shapes.medium,
+            .defaultMinSize(minHeight = 64.dp)
+            .bouncyPress(pressedScale = 0.97f, onClick = onPlayClick),
+        shape = RoundedCornerShape(20.dp),
         color = containerColor,
-        tonalElevation = if (palette.isDark) 2.dp else 0.dp,
+        tonalElevation = if (palette.isDark) 1.dp else 0.dp,
         shadowElevation = if (palette.isDark) 0.dp else 1.5.dp,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant,
+            color = if (isCurrent) palette.primary.copy(alpha = 0.45f) else palette.outlineVariant,
         ),
     ) {
         Row(
@@ -414,7 +419,7 @@ fun OpenToneTrackRow(
                 artwork = track.artwork,
                 contentDescription = track.title,
                 size = 50.dp,
-                shape = CircleShape,
+                shape = RoundedCornerShape(14.dp),
             )
             Spacer(Modifier.width(12.dp))
             Column(
@@ -424,7 +429,7 @@ fun OpenToneTrackRow(
                 Text(
                     text = track.title,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    color = if (isCurrent) activeTint else palette.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -436,56 +441,61 @@ fun OpenToneTrackRow(
                         Icon(
                             imageVector = Icons.Rounded.DownloadDone,
                             contentDescription = "Available offline",
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = activeTint,
                             modifier = Modifier.size(14.dp),
                         )
                     } else if (downloadState == TrackDownloadState.DOWNLOADING) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(12.dp),
                             strokeWidth = 1.5.dp,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = activeTint,
                         )
                     }
                     Text(
                         text = track.artistLine.ifBlank { track.album?.title ?: "Unknown artist" },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = palette.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             Spacer(Modifier.width(8.dp))
-            FilledTonalButton(
-                onClick = onPlayClick,
-                shape = CircleShape,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = pillBg,
-                    contentColor = pillFg,
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-            ) {
-                Icon(
-                    imageVector = if (activePlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (activePlaying) "Pause" else "Play",
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(4.dp))
+            if (isCurrent) {
+                Surface(
+                    shape = CircleShape,
+                    color = palette.primary.copy(alpha = 0.16f),
+                    modifier = Modifier.padding(end = 6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LiveEqualizerBars(
+                            isPlaying = activePlaying,
+                            color = activeTint,
+                        )
+                    }
+                }
+            }
+            track.durationMs?.takeIf { it > 0L }?.let { ms ->
                 Text(
-                    text = when {
-                        activePlaying -> "Pause"
-                        isCurrent -> "Paused"
-                        else -> "Play"
-                    },
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    text = formatDurationMs(ms),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.padding(end = 4.dp),
                 )
             }
             if (onAddToQueue != null || onPlayNext != null || onToggleLike != null || onToggleDownload != null) {
-                IconButton(onClick = { menuOpen = true }) {
+                IconButton(
+                    onClick = { menuOpen = true },
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
                         contentDescription = "Track options",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = palette.onSurfaceVariant,
                     )
                 }
                 val menuActions = buildList {
@@ -493,7 +503,7 @@ fun OpenToneTrackRow(
                         add(GlassMenuAction("Play next", Icons.Rounded.PlayArrow, onClick = action))
                     }
                     onAddToQueue?.let { action ->
-                        add(GlassMenuAction("Add to queue", Icons.Rounded.QueueMusic, onClick = action))
+                        add(GlassMenuAction("Add to queue", Icons.AutoMirrored.Rounded.QueueMusic, onClick = action))
                     }
                     onToggleLike?.let { action ->
                         add(
@@ -542,47 +552,19 @@ fun formatDurationMs(ms: Long): String {
 }
 
 /**
- * Meld-inspired crisp tactile press animation (`0.94f` scale + subtle alpha cushion + light haptic
- * on click) backed by [Motion.snappy].
+ * Tactile press animation (`0.96f` scale + soft ripple + spring bounce back + optional light haptic
+ * respecting [LocalHapticsEnabled]) backed by [OpenToneMotionTokens].
  */
 fun Modifier.bouncyPress(
-    pressedScale: Float = 0.94f,
+    pressedScale: Float = OpenToneMotionTokens.PressScale,
+    enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
-): Modifier = composed {
-    val interaction = remember { MutableInteractionSource() }
-    val isPressed by interaction.collectIsPressedAsState()
-    val haptic = LocalHapticFeedback.current
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) pressedScale else 1f,
-        animationSpec = Motion.snappy(),
-        label = "meldPressScale",
-    )
-    val pressAlpha by animateFloatAsState(
-        targetValue = if (isPressed) 0.88f else 1f,
-        animationSpec = Motion.snappy(),
-        label = "meldPressAlpha",
-    )
-    this
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-            alpha = pressAlpha
-        }
-        .then(
-            if (onClick != null) {
-                Modifier.clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onClick()
-                    },
-                )
-            } else {
-                Modifier
-            },
-        )
-}
+): Modifier = opentonePress(
+    pressedScale = pressedScale,
+    enabled = enabled,
+    haptic = true,
+    onClick = onClick,
+)
 
 enum class MorphButtonStage { IDLE, LOADING, DONE }
 
@@ -603,14 +585,14 @@ fun MorphingActionButton(
     val palette = LocalOpenTonePalette.current
     val bgColor by animateColorAsState(
         targetValue = when (stage) {
-            MorphButtonStage.DONE -> if (palette.isDark) Color(0xFF159C92) else Color(0xFF0B9A8E)
-            MorphButtonStage.LOADING -> if (palette.isDark) Color(0xFF132D46) else Color(0xFF16324F)
-            MorphButtonStage.IDLE -> if (palette.isDark) palette.primary else Color(0xFF0B1A2E)
+            MorphButtonStage.DONE -> palette.primary
+            MorphButtonStage.LOADING -> palette.navyPanel
+            MorphButtonStage.IDLE -> palette.primary
         },
         animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "morphBtnBg",
     )
-    val contentTint = Color.White
+    val contentTint = if (stage == MorphButtonStage.LOADING) palette.onNavyPanel else palette.onPrimary
 
     Surface(
         shape = CircleShape,
@@ -696,21 +678,9 @@ fun GlassMenuSheet(
     if (!visible) return
     val palette = LocalOpenTonePalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val sheetBg = when {
-        palette.isBlackGlass -> Color(0xFF0E1018)
-        palette.isDark -> Color(0xFF171B26)
-        else -> Color(0xFFF6F9FD)
-    }
-    val itemBg = when {
-        palette.isBlackGlass -> Color.White.copy(alpha = 0.06f)
-        palette.isDark -> Color.White.copy(alpha = 0.07f)
-        else -> Color.White.copy(alpha = 0.92f)
-    }
-    val itemBorder = when {
-        palette.isBlackGlass -> Color.White.copy(alpha = 0.11f)
-        palette.isDark -> Color.White.copy(alpha = 0.10f)
-        else -> Color(0xFF111827).copy(alpha = 0.07f)
-    }
+    val sheetBg = palette.surfaceContainerLow
+    val itemBg = palette.surface
+    val itemBorder = palette.outlineVariant
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -762,7 +732,7 @@ fun GlassMenuSheet(
                 }
             }
 
-            actions.forEach { action ->
+            actions.forEachIndexed { idx, action ->
                 val accent = action.tint ?: palette.onSurface
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -770,6 +740,7 @@ fun GlassMenuSheet(
                     border = BorderStroke(1.dp, itemBorder),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .staggeredEntrance(index = idx)
                         .bouncyPress(pressedScale = 0.97f) {
                             onDismiss()
                             action.onClick()
@@ -838,25 +809,38 @@ fun GlassDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val palette = LocalOpenTonePalette.current
-    val dialogBg = when {
-        palette.isBlackGlass -> Color(0xFF0E1018)
-        palette.isDark -> Color(0xFF191E2A)
-        else -> Color(0xFFF9FBFE)
-    }
-    val border = when {
-        palette.isBlackGlass -> Color.White.copy(alpha = 0.14f)
-        palette.isDark -> Color.White.copy(alpha = 0.12f)
-        else -> Color(0xFF111827).copy(alpha = 0.08f)
-    }
+    val dialogBg = palette.surfaceContainerLow
+    val border = palette.outlineVariant
 
+    val reduceMotion = com.aerouslabs.opentone.core.designsystem.glass.LocalReduceMotion.current
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        val enterScale = remember { androidx.compose.animation.core.Animatable(if (reduceMotion) 1f else 0.92f) }
+        val enterAlpha = remember { androidx.compose.animation.core.Animatable(if (reduceMotion) 1f else 0f) }
+        androidx.compose.runtime.LaunchedEffect(reduceMotion) {
+            if (reduceMotion) {
+                enterAlpha.snapTo(1f)
+                enterScale.snapTo(1f)
+            } else {
+                enterAlpha.animateTo(1f, androidx.compose.animation.core.tween(180))
+            }
+        }
+        androidx.compose.runtime.LaunchedEffect(reduceMotion) {
+            if (!reduceMotion) {
+                enterScale.animateTo(1f, OpenToneMotionTokens.bounceSpring())
+            }
+        }
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 24.dp)
+                .graphicsLayer {
+                    scaleX = enterScale.value
+                    scaleY = enterScale.value
+                    alpha = enterAlpha.value
+                },
             shape = RoundedCornerShape(26.dp),
             color = dialogBg,
             border = BorderStroke(1.dp, border),
@@ -900,5 +884,144 @@ fun GlassDialog(
                 }
             }
         }
+    }
+}
+
+/**
+ * Wraps [OpenToneTrackRow] with non-destructive horizontal swipe actions:
+ * - Swipe Start -> End: Add to Queue
+ * - Swipe End -> Start: Toggle Like
+ * Always snaps back immediately while providing visual feedback so items remain in the list.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SwipeableTrackRow(
+    track: Track,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    onPlayClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isLiked: Boolean = false,
+    downloadState: TrackDownloadState = TrackDownloadState.NONE,
+    onAddToQueue: (() -> Unit)? = null,
+    onPlayNext: (() -> Unit)? = null,
+    onToggleLike: (() -> Unit)? = null,
+    onToggleDownload: (() -> Unit)? = null,
+    onSwipeQueue: (() -> Unit)? = null,
+    onSwipeLike: (() -> Unit)? = null,
+) {
+    val palette = LocalOpenTonePalette.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
+    val enableStartToEnd = onSwipeQueue != null
+    val enableEndToStart = onSwipeLike != null
+
+    if (!enableStartToEnd && !enableEndToStart) {
+        OpenToneTrackRow(
+            track = track,
+            isCurrent = isCurrent,
+            isPlaying = isPlaying,
+            onPlayClick = onPlayClick,
+            modifier = modifier,
+            isLiked = isLiked,
+            downloadState = downloadState,
+            onAddToQueue = onAddToQueue,
+            onPlayNext = onPlayNext,
+            onToggleLike = onToggleLike,
+            onToggleDownload = onToggleDownload,
+        )
+        return
+    }
+
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> if (onSwipeQueue != null) {
+                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onSwipeQueue()
+                }
+                SwipeToDismissBoxValue.EndToStart -> if (onSwipeLike != null) {
+                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onSwipeLike()
+                }
+                SwipeToDismissBoxValue.Settled -> Unit
+            }
+            false
+        },
+    )
+
+    SwipeToDismissBox(
+        state = dismissState,
+        modifier = modifier,
+        enableDismissFromStartToEnd = enableStartToEnd,
+        enableDismissFromEndToStart = enableEndToStart,
+        backgroundContent = {
+            val dir = dismissState.dismissDirection
+            val bg = when (dir) {
+                SwipeToDismissBoxValue.StartToEnd -> palette.primaryContainer
+                SwipeToDismissBoxValue.EndToStart -> palette.secondaryContainer
+                SwipeToDismissBoxValue.Settled -> Color.Transparent
+            }
+            val align = if (dir == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = bg,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = align,
+                ) {
+                    when (dir) {
+                        SwipeToDismissBoxValue.StartToEnd -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                                contentDescription = "Queue",
+                                tint = palette.onPrimaryContainer,
+                            )
+                            Text(
+                                text = "Queue",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = palette.onPrimaryContainer,
+                            )
+                        }
+                        SwipeToDismissBoxValue.EndToStart -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = if (isLiked) "Unlike" else "Like",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = palette.onSecondaryContainer,
+                            )
+                            Icon(
+                                imageVector = if (isLiked) Icons.Rounded.FavoriteBorder else Icons.Rounded.Favorite,
+                                contentDescription = "Like",
+                                tint = palette.onSecondaryContainer,
+                            )
+                        }
+                        SwipeToDismissBoxValue.Settled -> Unit
+                    }
+                }
+            }
+        },
+    ) {
+        OpenToneTrackRow(
+            track = track,
+            isCurrent = isCurrent,
+            isPlaying = isPlaying,
+            onPlayClick = onPlayClick,
+            isLiked = isLiked,
+            downloadState = downloadState,
+            onAddToQueue = onAddToQueue,
+            onPlayNext = onPlayNext,
+            onToggleLike = onToggleLike,
+            onToggleDownload = onToggleDownload,
+        )
     }
 }

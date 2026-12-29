@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -47,8 +48,11 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.pm.PackageInfoCompat
 import com.aerouslabs.opentone.BuildConfig
 import com.aerouslabs.opentone.R
+import com.aerouslabs.opentone.core.designsystem.motion.DriftingAmbientBlobs
+import com.aerouslabs.opentone.core.designsystem.motion.logoScrollToTop
 import com.aerouslabs.opentone.core.designsystem.theme.LocalOpenTonePalette
 import com.aerouslabs.opentone.ui.screens.OpenToneBrandLogo
+import com.aerouslabs.opentone.ui.screens.bouncyPress
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,7 +87,10 @@ fun AboutScreen(
             TopAppBar(
                 title = { Text("About OpenTone") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.bouncyPress(),
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
@@ -97,15 +104,21 @@ fun AboutScreen(
             )
         },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(padding),
         ) {
+            val scrollState = rememberScrollState()
+            DriftingAmbientBlobs(intensity = 0.45f)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
             Spacer(Modifier.height(8.dp))
             Box(
                 contentAlignment = Alignment.Center,
@@ -114,7 +127,7 @@ fun AboutScreen(
                     .background(
                         brush = androidx.compose.ui.graphics.Brush.radialGradient(
                             colors = listOf(
-                                Color(0xFF0CA396).copy(alpha = if (palette.isDark) 0.18f else 0.24f),
+                                palette.primary.copy(alpha = if (palette.isDark) 0.18f else 0.24f),
                                 Color.Transparent,
                             ),
                         ),
@@ -123,18 +136,20 @@ fun AboutScreen(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = if (palette.isDark) Color(0xFF0E1D2D) else Color(0xFFF3F8FB),
+                    color = palette.surface,
                     border = BorderStroke(
                         1.25.dp,
-                        if (palette.isDark) Color(0xFF2ED3C4).copy(alpha = 0.24f) else Color(0xFF0CA396).copy(alpha = 0.36f),
+                        palette.primary.copy(alpha = if (palette.isDark) 0.30f else 0.40f),
                     ),
                     shadowElevation = if (palette.isDark) 4.dp else 10.dp,
-                    modifier = Modifier.size(88.dp),
+                    modifier = Modifier
+                        .size(88.dp)
+                        .logoScrollToTop(scrollState = scrollState),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         OpenToneBrandLogo(
-                            navyColor = if (palette.isDark) Color(0xFFDCEAF6) else Color(0xFF0B1A2E),
-                            tealColor = if (palette.isDark) Color(0xFF2ED3C4) else Color(0xFF0CA396),
+                            navyColor = palette.logoOuter,
+                            tealColor = palette.logoInner,
                             modifier = Modifier.size(62.dp),
                         )
                     }
@@ -195,15 +210,23 @@ fun AboutScreen(
             Text(
                 text = "${stringResource(R.string.maintained_by_aerous_labs)} · ${stringResource(R.string.developed_by_ahnaf)}",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = if (palette.isDark) palette.primary else palette.secondary,
                 textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
             )
             Text(
                 text = "Open-source music player licensed under GNU GPL v3.0.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = palette.onSurfaceVariant,
                 textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(start = 8.dp, end = 8.dp, bottom = 24.dp),
             )
+        }
         }
     }
 }

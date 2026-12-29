@@ -42,9 +42,15 @@ data class DetailUiState(
     val errorMessage: String? = null,
     val kind: DetailKind = DetailKind.PLAYLIST,
     val title: String = "",
+    val artistName: String? = null,
     val subtitle: String? = null,
+    val description: String? = null,
+    val totalDurationMs: Long? = null,
+    val isSaved: Boolean = false,
     val artwork: Artwork = Artwork.None,
     val tracks: List<Track> = emptyList(),
+    val likedIds: Set<String> = emptySet(),
+    val playlists: List<com.aerouslabs.opentone.core.data.LocalPlaylist> = emptyList(),
     val playingTrackId: String? = null,
     val isPlaying: Boolean = false,
     val downloadedIds: Set<String> = emptySet(),
@@ -69,20 +75,35 @@ class DetailViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(DetailUiState())
     val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
+    private var loadedAlbum: com.aerouslabs.opentone.core.model.Album? = null
     private var loadedPlaylist: Playlist? = null
+    private var lastLoadedKey: Pair<DetailKind, String>? = null
     private var localPlaylistId: Long? = null
     private var localEntryIds: List<Long> = emptyList()
 
     init {
         viewModelScope.launch {
-            combine(playback.state, downloads.entries) { pb, keptMap ->
-                pb to keptMap
-            }.collect { (pb, keptMap) ->
+            combine(
+                playback.state,
+                downloads.entries,
+                library.liked,
+                library.playlists,
+                library.albums,
+            ) { pb, keptMap, likedList, pls, savedAlbums ->
+                val likedSet = likedList.map { it.id.value }.toSet()
+                val albumSaved = loadedAlbum?.let { a -> savedAlbums.any { it.id == a.id } } ?: false
+                Triple(pb to keptMap, likedSet to pls, albumSaved)
+            }.collect { (pbDl, likedPls, albumSaved) ->
+                val (pb, keptMap) = pbDl
+                val (likedSet, pls) = likedPls
                 _uiState.update { state ->
                     applyDownloadStats(
                         state.copy(
                             playingTrackId = pb.current?.id?.value,
                             isPlaying = pb.isPlaying,
+                            likedIds = likedSet,
+                            playlists = pls,
+                            isSaved = if (state.kind == DetailKind.ALBUM) albumSaved else state.isSaved,
                         ),
                         keptMap,
                     )
@@ -125,6 +146,11 @@ class DetailViewModel @Inject constructor(
     }
 
     fun load(kind: DetailKind, rawId: String) {
+        val key = kind to rawId
+        if (lastLoadedKey == key && !_uiState.value.isLoading && _uiState.value.errorMessage == null) {
+            return
+        }
+        lastLoadedKey = key
         val handler = CoroutineExceptionHandler { _, t ->
             _uiState.update { it.copy(isLoading = false, errorMessage = t.message ?: "Failed to load details") }
         }
@@ -162,17 +188,27 @@ class DetailViewModel @Inject constructor(
                     val mediaId = MediaId(rawId)
                     val src = sources.of(mediaId) ?: sources.primary
                     when (val res = src.album(mediaId)) {
-                        is Outcome.Ok -> _uiState.update {
-                            applyDownloadStats(
-                                it.copy(
-                                    isLoading = false,
-                                    title = res.value.album.title,
-                                    subtitle = res.value.details ?: res.value.album.artists.joinToString(", ") { a -> a.name },
-                                    artwork = res.value.album.artwork,
-                                    tracks = res.value.tracks,
-                                ),
-                                downloads.entries.value,
-                            )
+                        is Outcome.Ok -> {
+                            loadedAlbum = res.value.album
+                            val tracks = res.value.tracks
+                            val sumMs = tracks.mapNotNull { it.durationMs }.takeIf { it.isNotEmpty() }?.sum()
+                            val savedNow = runCatching { library.albums.first().any { it.id == res.value.album.id } }.getOrDefault(false)
+                            _uiState.update {
+                                applyDownloadStats(
+                                    it.copy(
+                                        isLoading = false,
+                                        title = res.value.album.title,
+                                        artistName = res.value.album.artists.joinToString(", ") { a -> a.name }.takeIf { s -> s.isNotBlank() },
+                                        subtitle = res.value.details ?: res.value.album.artists.joinToString(", ") { a -> a.name },
+                                        description = res.value.description?.trim()?.takeIf { d -> d.isNotBlank() },
+                                        totalDurationMs = sumMs,
+                                        isSaved = savedNow,
+                                        artwork = res.value.album.artwork,
+                                        tracks = tracks,
+                                    ),
+                                    downloads.entries.value,
+                                )
+                            }
                         }
                         is Outcome.Err -> {
                             val e = res.error.explain()
@@ -187,14 +223,19 @@ class DetailViewModel @Inject constructor(
                         is Outcome.Ok -> {
                             loadedPlaylist = res.value.playlist
                             snapshots.seen(res.value.playlist, res.value.tracks)
+                            val tracks = res.value.tracks
+                            val sumMs = tracks.mapNotNull { it.durationMs }.takeIf { it.isNotEmpty() }?.sum()
                             _uiState.update {
                                 applyDownloadStats(
                                     it.copy(
                                         isLoading = false,
                                         title = res.value.playlist.title,
+                                        artistName = res.value.playlist.author?.takeIf { a -> a.isNotBlank() },
                                         subtitle = res.value.details ?: res.value.playlist.author,
+                                        description = res.value.description?.trim()?.takeIf { d -> d.isNotBlank() },
+                                        totalDurationMs = sumMs,
                                         artwork = res.value.playlist.artwork,
-                                        tracks = res.value.tracks,
+                                        tracks = tracks,
                                     ),
                                     downloads.entries.value,
                                 )
@@ -367,6 +408,73 @@ class DetailViewModel @Inject constructor(
         }
     }
 
+    fun shuffleAll() {
+        val list = _uiState.value.tracks
+        if (list.isEmpty()) return
+        playback.setShuffle(true)
+        playback.play(list.shuffled(), 0)
+    }
+
+    fun toggleSave() {
+        val album = loadedAlbum
+        val playlist = loadedPlaylist
+        val next = !_uiState.value.isSaved
+        viewModelScope.launch {
+            when {
+                album != null -> {
+                    library.save(album, next)
+                    _uiState.update { it.copy(isSaved = next) }
+                }
+                playlist != null -> {
+                    library.save(playlist, next)
+                    _uiState.update { it.copy(isSaved = next) }
+                }
+                else -> {
+                    val tracks = _uiState.value.tracks
+                    tracks.firstOrNull()?.let { first ->
+                        library.setLiked(first, next)
+                        _uiState.update { it.copy(isSaved = next) }
+                    }
+                }
+            }
+        }
+    }
+
+    fun toggleLikeTrack(track: Track) {
+        val isLiked = track.id.value in _uiState.value.likedIds
+        viewModelScope.launch {
+            library.setLiked(track, !isLiked)
+        }
+    }
+
+    fun addAllToPlaylist(playlistId: Long) {
+        val tracks = _uiState.value.tracks
+        if (tracks.isEmpty()) return
+        viewModelScope.launch {
+            library.add(playlistId, tracks)
+        }
+    }
+
+    fun createPlaylistAndAddAll(title: String) {
+        val clean = title.trim()
+        val tracks = _uiState.value.tracks
+        if (clean.isEmpty() || tracks.isEmpty()) return
+        viewModelScope.launch {
+            val id = library.createPlaylist(clean)
+            library.add(id, tracks)
+        }
+    }
+
+    fun queueAll() {
+        val tracks = _uiState.value.tracks
+        if (tracks.isNotEmpty()) playback.addToQueue(tracks)
+    }
+
+    fun undoAddToQueue(track: Track) {
+        val idx = playback.state.value.queue.indexOfLast { it.id == track.id }
+        if (idx >= 0) playback.remove(idx)
+    }
+
     fun toggleDownloadPlaylist() {
         val state = _uiState.value
         val downloadable = state.tracks.filter { it.id.source != "local" }
@@ -420,7 +528,7 @@ class DetailViewModel @Inject constructor(
                 append("\n\n$preview")
                 if (state.tracks.size > 8) append("\n… +${state.tracks.size - 8} more")
             }
-            append("\n\nShared via OpenTone 6.0 (Aerous Labs)")
+            append("\n\nShared via OpenTone 7.1.0 (Aerous Labs)")
         }
     }
 }

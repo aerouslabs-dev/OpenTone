@@ -14,6 +14,15 @@
          companion device: the system's own one-time dialog. Not required to install. -->
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
 
+    <!-- Android 11+ package visibility for Instagram Stories ADD_TO_STORY intent -->
+    <queries>
+        <package android:name="com.instagram.android" />
+        <intent>
+            <action android:name="com.instagram.share.ADD_TO_STORY" />
+            <data android:mimeType="image/png" />
+        </intent>
+    </queries>
+
     <application
         android:name=".OpenToneApp"
         android:allowBackup="false"
@@ -33,6 +42,35 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Verified HTTPS App Link for primary Cloudflare Worker (OG previews + deep link) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="opentone-share-worker.opentone-share-worker.workers.dev"
+                    android:pathPrefix="/s" />
+            </intent-filter>
+            <!-- Verified HTTPS App Link for backup GitHub Pages (https://aerouslabs-dev.github.io/s/?v=<id>&t=<sec>) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="aerouslabs-dev.github.io"
+                    android:pathPrefix="/s" />
+            </intent-filter>
+            <!-- Fallback custom scheme (opentone://s?v=<id>&t=<sec>) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="opentone"
+                    android:host="s" />
             </intent-filter>
         </activity>
 
