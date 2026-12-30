@@ -76,7 +76,7 @@ For signed release builds, provide your keystore outside git via `keystore.prope
 ## Credits & Attribution
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/13bf7dc1-a30a-465e-a0b8-a5f658c963d" width="720" alt="The Minds Behind the OpenTone App" />
+  <img src="https://github.com/user-attachments/assets/assets/Gemini_Generated_Image_efeb73dbef0be02d.jpeg" width="720" alt="The Minds Behind the OpenTone App" />
 </p>
 
 - **Maintained &amp; made by Aerous Labs**
