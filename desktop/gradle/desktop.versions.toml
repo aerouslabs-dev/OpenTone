@@ -1,0 +1,12 @@
+[versions]
+composeMultiplatform = "1.10.0"
+jna = "5.15.0"
+
+[libraries]
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version = "1.11.0" }
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version = "3.6.3" }
+coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version = "3.6.3" }
+
+[plugins]
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }
