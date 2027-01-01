@@ -23,6 +23,11 @@ data class EnginePlaybackState(
     val trackCompletedCount: Long = 0L,
 )
 
+data class AudioOutputDevice(
+    val id: String,
+    val description: String,
+)
+
 interface DesktopAudioEngine : Closeable {
     val state: StateFlow<EnginePlaybackState>
     fun loadAndPlay(url: String, headers: Map<String, String> = emptyMap())
@@ -30,6 +35,8 @@ interface DesktopAudioEngine : Closeable {
     fun seekToMs(positionMs: Long)
     fun setVolume(volumePercent: Int)
     fun setEqualizer(enabled: Boolean, bandsDb: List<Float>) {}
+    fun listOutputDevices(): List<AudioOutputDevice> = listOf(AudioOutputDevice("", "System Default"))
+    fun setOutputDevice(deviceId: String) {}
     fun stop()
     fun pollProgress()
 }
@@ -156,11 +163,18 @@ class MpvAudioEngine : DesktopAudioEngine {
             return
         }
         val freqs = listOf(60, 230, 910, 3600, 14000)
-        val filter = freqs.zip(bandsDb).joinToString(",") { (hz, db) ->
+        val maxPos = bandsDb.maxOrNull()?.coerceAtLeast(0f) ?: 0f
+        val preampDb = (-maxPos).coerceIn(-12f, 0f)
+        val eqFilters = freqs.zip(bandsDb).joinToString(",") { (hz, db) ->
             val clamped = db.coerceIn(-12f, 12f)
             "equalizer=f=$hz:width_type=o:w=1.2:g=${"%.1f".format(clamped)}"
         }
-        lib.mpv_set_property_string(handle, "af", filter)
+        val fullFilter = if (preampDb < -0.05f) {
+            "volume=${"%.1f".format(preampDb)}dB,$eqFilters"
+        } else {
+            eqFilters
+        }
+        lib.mpv_set_property_string(handle, "af", fullFilter)
     }
 
     override fun stop() {

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +53,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +76,7 @@ import com.aerouslabs.opentone.desktop.state.DesktopLyricsState
 import com.aerouslabs.opentone.desktop.state.DesktopPlayerController
 import com.aerouslabs.opentone.desktop.state.DesktopUiState
 import com.aerouslabs.opentone.desktop.theme.LocalOpenTonePalette
+import com.aerouslabs.opentone.desktop.theme.sanitizeDisplayText
 import javax.swing.JFileChooser
 
 private enum class LibraryTab(val label: String) {
@@ -91,24 +95,29 @@ fun DesktopLibraryView(
     var tab by remember { mutableStateOf(LibraryTab.LIKED) }
     var newPlaylistName by remember { mutableStateOf("") }
     var selectedPlaylistId by remember { mutableStateOf<String?>(null) }
+    var renamingPlaylistId by remember { mutableStateOf<String?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
+    var addSongForPlaylistId by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Header + Tab Pills
+        // Header + Tab Pills inside glass surfaces so title is never clipped/camouflaged
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column {
-                Text("Library", style = MaterialTheme.typography.headlineLarge, color = palette.onBackground)
-                Text(
-                    "${ui.likedTracks.size} liked · ${ui.playlists.size} playlists · ${ui.localTracks.size} local files",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.onSurfaceVariant,
-                )
+            OpenToneGlassCard(shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                    Text("Library", style = MaterialTheme.typography.headlineMedium, color = palette.onSurface)
+                    Text(
+                        "${ui.likedTracks.size} liked · ${ui.playlists.size} playlists · ${ui.downloads.size} downloads · ${ui.localTracks.size} local",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.onSurfaceVariant,
+                    )
+                }
             }
             OpenToneGlassCard(shape = CircleShape) {
                 Row(
@@ -262,6 +271,15 @@ fun DesktopLibraryView(
                                                     Text(pl.name, style = MaterialTheme.typography.titleSmall, color = palette.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                     Text("${pl.tracks.size} songs", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
                                                 }
+                                                IconButton(
+                                                    onClick = {
+                                                        renamingPlaylistId = pl.id
+                                                        renameDraft = pl.name
+                                                    },
+                                                    modifier = Modifier.size(28.dp),
+                                                ) {
+                                                    Icon(Icons.Rounded.Edit, "Rename", tint = palette.onSurfaceVariant, modifier = Modifier.size(15.dp))
+                                                }
                                                 IconButton(onClick = { controller.deletePlaylist(pl.id) }, modifier = Modifier.size(28.dp)) {
                                                     Icon(Icons.Rounded.DeleteOutline, "Delete", tint = palette.onSurfaceVariant, modifier = Modifier.size(16.dp))
                                                 }
@@ -290,18 +308,30 @@ fun DesktopLibraryView(
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                Text(selected.name, style = MaterialTheme.typography.titleMedium, color = palette.onSurface)
-                                                if (plTracks.isNotEmpty()) {
+                                                Text(selected.name, style = MaterialTheme.typography.titleMedium, color = palette.onSurface, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     Button(
-                                                        onClick = { controller.playTrack(plTracks.first(), plTracks) },
+                                                        onClick = { addSongForPlaylistId = selected.id },
                                                         shape = CircleShape,
-                                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                                        colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.onPrimary),
-                                                    ) { Text("Play") }
+                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                        colors = ButtonDefaults.buttonColors(containerColor = palette.surfaceContainer, contentColor = palette.onSurface),
+                                                    ) {
+                                                        Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Text("Add Song")
+                                                    }
+                                                    if (plTracks.isNotEmpty()) {
+                                                        Button(
+                                                            onClick = { controller.playTrack(plTracks.first(), plTracks) },
+                                                            shape = CircleShape,
+                                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                                            colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.onPrimary),
+                                                        ) { Text("Play") }
+                                                    }
                                                 }
                                             }
                                             if (plTracks.isEmpty()) {
-                                                EmptyLibraryState(Icons.Rounded.MusicNote, "Empty Playlist", "Add tracks from Now Playing.")
+                                                EmptyLibraryState(Icons.Rounded.MusicNote, "Empty Playlist", "Click Add Song above to add tracks from Liked, Queue, Downloads, or Local Files.")
                                             } else {
                                                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     items(plTracks, key = { it.id.value }) { track ->
@@ -311,6 +341,7 @@ fun DesktopLibraryView(
                                                             isLiked = ui.likedTracks.any { it.id == track.id.value },
                                                             onPlay = { controller.playTrack(track, plTracks) },
                                                             onToggleLike = { controller.toggleLike(track) },
+                                                            onRemove = { controller.removeTrackFromPlaylist(selected.id, track.id.value) },
                                                         )
                                                     }
                                                 }
@@ -388,6 +419,88 @@ fun DesktopLibraryView(
             }
         }
     }
+
+    // Rename Playlist Dialog
+    if (renamingPlaylistId != null) {
+        val targetId = renamingPlaylistId!!
+        AlertDialog(
+            onDismissRequest = { renamingPlaylistId = null },
+            title = { Text("Rename Playlist") },
+            text = {
+                OutlinedTextField(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it },
+                    singleLine = true,
+                    label = { Text("Playlist name") },
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        controller.renamePlaylist(targetId, renameDraft)
+                        renamingPlaylistId = null
+                    },
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingPlaylistId = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    // Add Song to Playlist Dialog
+    if (addSongForPlaylistId != null) {
+        val targetId = addSongForPlaylistId!!
+        val candidates = remember(ui.currentTrack, ui.queue, ui.likedTracks, ui.downloads, ui.localTracks) {
+            buildList {
+                ui.currentTrack?.let(::add)
+                addAll(ui.queue)
+                addAll(ui.likedTracks.map { it.toTrack() })
+                addAll(ui.downloads.map { it.toTrack() })
+                addAll(ui.localTracks)
+            }.distinctBy { it.id.value }
+        }
+        AlertDialog(
+            onDismissRequest = { addSongForPlaylistId = null },
+            title = { Text("Add Songs to Playlist") },
+            text = {
+                if (candidates.isEmpty()) {
+                    Text("No songs available yet. Play or like a song first.")
+                } else {
+                    LazyColumn(modifier = Modifier.height(260.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(candidates, key = { it.id.value }) { track ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = palette.surfaceContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        controller.addTrackToPlaylist(targetId, track)
+                                        addSongForPlaylistId = null
+                                    },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(sanitizeDisplayText(track.title), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(sanitizeDisplayText(track.artists.joinToString(", ") { it.name }).ifBlank { "Unknown Artist" }, style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant, maxLines = 1)
+                                    }
+                                    Icon(Icons.Rounded.Add, "Add", tint = palette.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { addSongForPlaylistId = null }) { Text("Done") }
+            },
+        )
+    }
 }
 
 @Composable
@@ -405,9 +518,11 @@ fun DesktopQueueView(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
-                Text("Queue", style = MaterialTheme.typography.headlineLarge, color = palette.onBackground)
-                Text("${ui.queue.size} track(s) in queue", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
+            OpenToneGlassCard(shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                    Text("Queue", style = MaterialTheme.typography.headlineMedium, color = palette.onSurface)
+                    Text("${ui.queue.size} track(s) in queue", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
+                }
             }
             if (ui.queue.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -601,6 +716,7 @@ private fun LibraryTrackRow(
     isLiked: Boolean,
     onPlay: () -> Unit,
     onToggleLike: () -> Unit,
+    onRemove: (() -> Unit)? = null,
 ) {
     val palette = LocalOpenTonePalette.current
     val interaction = remember { MutableInteractionSource() }
@@ -637,8 +753,8 @@ private fun LibraryTrackRow(
                 }
             }
             Column(Modifier.weight(1f)) {
-                Text(track.title, style = MaterialTheme.typography.titleSmall, color = palette.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(track.artists.joinToString(", ") { it.name }.ifBlank { "Unknown Artist" }, style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant, maxLines = 1)
+                Text(sanitizeDisplayText(track.title), style = MaterialTheme.typography.titleSmall, color = palette.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sanitizeDisplayText(track.artists.joinToString(", ") { it.name }).ifBlank { "Unknown Artist" }, style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant, maxLines = 1)
             }
             IconButton(onClick = onToggleLike, modifier = Modifier.size(32.dp)) {
                 Icon(
@@ -647,6 +763,11 @@ private fun LibraryTrackRow(
                     tint = if (isLiked) palette.primary else palette.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
+            }
+            if (onRemove != null) {
+                IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Remove from playlist", tint = palette.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                }
             }
         }
     }

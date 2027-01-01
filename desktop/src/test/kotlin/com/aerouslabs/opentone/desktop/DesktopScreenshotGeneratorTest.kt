@@ -220,6 +220,35 @@ class DesktopScreenshotGeneratorTest {
                 sceneWrapped.close()
             }
 
+            controller.navigate(DesktopScreen.LIBRARY)
+            controller.createPlaylist("Late Night Vibes")
+            controller.toggleLike(sampleTracks[0])
+            val sceneLibrary = ImageComposeScene(width = 1220, height = 780, density = Density(1f)) {
+                DesktopAppRoot(controller)
+            }
+            try {
+                repeat(4) { sceneLibrary.render(it * 16_000_000L) }
+                val bytes = sceneLibrary.render(64_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes
+                File(outDir, "desktop-v2-s1-library.png").writeBytes(bytes)
+            } finally {
+                sceneLibrary.close()
+            }
+
+            controller.navigate(DesktopScreen.EQUALIZER)
+            controller.setEqEnabled(true)
+            controller.selectEqPreset("Bass Boost")
+            controller.setThemeMode(com.aerouslabs.opentone.desktop.theme.DesktopThemeMode.DARK)
+            val sceneEq = ImageComposeScene(width = 1220, height = 780, density = Density(1f)) {
+                DesktopAppRoot(controller)
+            }
+            try {
+                repeat(4) { sceneEq.render(it * 16_000_000L) }
+                val bytes = sceneEq.render(64_000_000L).encodeToData(EncodedImageFormat.PNG)!!.bytes
+                File(outDir, "desktop-v2-s1-equalizer.png").writeBytes(bytes)
+            } finally {
+                sceneEq.close()
+            }
+
             controller.navigate(DesktopScreen.ABOUT)
             val sceneAbout = ImageComposeScene(width = 1220, height = 780, density = Density(1f)) {
                 DesktopAppRoot(controller)

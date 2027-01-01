@@ -30,9 +30,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -67,6 +69,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -87,8 +91,10 @@ import com.aerouslabs.opentone.desktop.audio.EnginePlaybackState
 import com.aerouslabs.opentone.desktop.state.DesktopPlayerController
 import com.aerouslabs.opentone.desktop.state.DesktopScreen
 import com.aerouslabs.opentone.desktop.state.DesktopUiState
+import com.aerouslabs.opentone.desktop.theme.DesktopAccentColor
 import com.aerouslabs.opentone.desktop.theme.DesktopThemeMode
 import com.aerouslabs.opentone.desktop.theme.LocalOpenTonePalette
+import com.aerouslabs.opentone.desktop.theme.sanitizeDisplayText
 
 private data class BrowseCategoryTile(
     val label: String,
@@ -124,6 +130,21 @@ fun DesktopSearchView(
     controller: DesktopPlayerController,
 ) {
     val palette = LocalOpenTonePalette.current
+    val searchFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val isTyping = ui.searchQuery.isNotBlank()
+
+    androidx.compose.runtime.LaunchedEffect(ui.focusSearchTrigger) {
+        runCatching { searchFocusRequester.requestFocus() }
+    }
+
+    // Live search debounce while typing
+    androidx.compose.runtime.LaunchedEffect(ui.searchQuery) {
+        val q = ui.searchQuery.trim()
+        if (q.length >= 2) {
+            kotlinx.coroutines.delay(320)
+            controller.submitSearch(q)
+        }
+    }
 
     OpenToneGlassCard(
         modifier = Modifier.fillMaxSize(),
@@ -136,9 +157,10 @@ fun DesktopSearchView(
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            // Top-left back arrow
+            // Header Row: "Replay onboarding" button wired to controller::replayOnboarding
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
@@ -221,6 +243,7 @@ fun DesktopSearchView(
                             },
                             modifier = Modifier
                                 .weight(1f)
+                                .focusRequester(searchFocusRequester)
                                 .onPreviewKeyEvent { ev ->
                                     if (ev.type == KeyEventType.KeyDown && ev.key == Key.Enter) {
                                         controller.submitSearch()
@@ -241,11 +264,12 @@ fun DesktopSearchView(
                 }
             }
 
-            // Trending Searches
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 42.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            // When empty show Trending + Categories; once typing starts show ONLY results
+            if (!isTyping) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 42.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -368,31 +392,36 @@ fun DesktopSearchView(
                     }
                 }
             }
-
-            // Live search results when present
-            if (ui.searchError != null) {
-                Text(
-                    ui.searchError,
-                    color = palette.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 42.dp),
-                )
-            } else if (ui.searchResults.isNotEmpty()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 42.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
+            } else {
+                // Live search results ONLY when typing
+                if (ui.searchError != null) {
                     Text(
-                        "Results (${ui.searchResults.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.onSurface,
+                        ui.searchError,
+                        color = palette.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 42.dp),
                     )
-                    ui.searchResults.forEach { track ->
-                        SearchTrackRow(
-                            track = track,
-                            isCurrent = ui.currentTrack?.id == track.id,
-                            onPlay = { controller.playTrack(track, ui.searchResults) },
+                } else if (ui.searchLoading && ui.searchResults.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = palette.primary)
+                    }
+                } else if (ui.searchResults.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 42.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            "Results (${ui.searchResults.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.onSurface,
                         )
+                        ui.searchResults.forEach { track ->
+                            SearchTrackRow(
+                                track = track,
+                                isCurrent = ui.currentTrack?.id == track.id,
+                                onPlay = { controller.playTrack(track, ui.searchResults) },
+                            )
+                        }
                     }
                 }
             }
@@ -451,14 +480,14 @@ private fun SearchTrackRow(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = track.title,
+                    text = sanitizeDisplayText(track.title),
                     style = MaterialTheme.typography.titleSmall,
                     color = palette.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = track.artists.joinToString(", ") { it.name }.ifBlank { "Unknown Artist" },
+                    text = sanitizeDisplayText(track.artists.joinToString(", ") { it.name }).ifBlank { "Unknown Artist" },
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.onSurfaceVariant,
                     maxLines = 1,
@@ -479,9 +508,19 @@ private enum class SettingsTab(val label: String, val icon: ImageVector) {
     APPEARANCE("Appearance", Icons.Rounded.Palette),
     PLAYBACK("Playback", Icons.Rounded.PlayArrow),
     AUDIO("Audio", Icons.Rounded.GraphicEq),
+    STORAGE("Cache & Data", Icons.Rounded.Tune),
     ABOUT("About", Icons.Rounded.Info),
 }
 
+private fun formatMemberSince(isoDate: String): String {
+    return runCatching {
+        val date = java.time.LocalDate.parse(isoDate)
+        val formatter = java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", java.util.Locale.ENGLISH)
+        date.format(formatter)
+    }.getOrDefault(isoDate.ifBlank { "Today" })
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DesktopSettingsView(
     ui: DesktopUiState,
@@ -489,29 +528,30 @@ fun DesktopSettingsView(
     controller: DesktopPlayerController,
 ) {
     val palette = LocalOpenTonePalette.current
-    var activeTab by remember { mutableStateOf(SettingsTab.APPEARANCE) }
+    var activeTab by remember { mutableStateOf(SettingsTab.PROFILE) }
     var draftName by remember(ui.localDisplayName) { mutableStateOf(ui.localDisplayName) }
+    val memberSinceLabel = remember(ui.firstLaunchDate) { formatMemberSince(ui.firstLaunchDate) }
 
     Row(
         modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        // Left Settings Sidebar
+        // Left Settings Sidebar — every item works
         OpenToneGlassCard(
-            modifier = Modifier.width(235.dp).fillMaxHeight(),
+            modifier = Modifier.width(230.dp).fillMaxHeight(),
             shape = RoundedCornerShape(26.dp),
         ) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(18.dp),
+                modifier = Modifier.fillMaxSize().padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Settings", style = MaterialTheme.typography.headlineMedium, color = palette.onSurface)
+                Text("Settings", style = MaterialTheme.typography.headlineSmall, color = palette.onSurface)
                 Text(
                     "Customize your OpenTone experience",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
 
                 SettingsTab.entries.forEach { tab ->
                     val selected = activeTab == tab
@@ -523,14 +563,17 @@ fun DesktopSettingsView(
                             .desktopBouncyPress()
                             .clip(RoundedCornerShape(14.dp))
                             .clickable {
-                                activeTab = tab
                                 if (tab == SettingsTab.ABOUT) {
                                     controller.navigate(DesktopScreen.ABOUT)
+                                } else {
+                                    activeTab = tab
+                                    if (tab == SettingsTab.AUDIO) controller.refreshOutputDevices()
+                                    if (tab == SettingsTab.STORAGE) controller.refreshCacheSize()
                                 }
                             },
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -551,335 +594,494 @@ fun DesktopSettingsView(
             }
         }
 
-        // Right 2x2 Glass Grid (all working options, no fake Account/Email/Premium/Devices)
+        // Right Content Area: every sidebar item opens its own dedicated screen
         Column(
             modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                // Card 1: Local Profile
-                OpenToneGlassCard(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(24.dp),
-                ) {
-                    Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(Icons.Rounded.Person, null, tint = palette.primary, modifier = Modifier.size(18.dp))
-                            Text("Local Profile", style = MaterialTheme.typography.titleMedium, color = palette.onSurface)
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            LocalAvatarBadge(
-                                displayName = ui.localDisplayName,
-                                avatarId = ui.localAvatarIndex,
-                                avatarPath = ui.localAvatarPath,
-                                sizeDp = 64,
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    ui.localDisplayName,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = palette.onSurface,
-                                )
-                                Surface(
-                                    shape = CircleShape,
-                                    color = palette.surfaceContainer,
-                                    border = BorderStroke(1.dp, palette.outlineVariant),
-                                    modifier = Modifier
-                                        .desktopBouncyPress()
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            val chosen = pickLocalAvatarFile()
-                                            if (chosen != null) {
-                                                controller.updateLocalProfile(draftName, ui.localAvatarIndex, chosen)
-                                            }
-                                        },
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            when (activeTab) {
+                SettingsTab.PROFILE -> {
+                    OpenToneGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Rounded.Person, null, tint = palette.primary, modifier = Modifier.size(20.dp))
+                                    Text("Local Profile", style = MaterialTheme.typography.titleLarge, color = palette.onSurface)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = palette.surfaceContainer,
+                                        border = BorderStroke(1.dp, palette.outlineVariant),
+                                        modifier = Modifier
+                                            .desktopBouncyPress()
+                                            .clip(CircleShape)
+                                            .clickable(onClick = controller::replayOnboarding),
                                     ) {
-                                        Icon(Icons.Rounded.CameraAlt, null, tint = palette.primary, modifier = Modifier.size(14.dp))
-                                        Text("Change Photo", style = MaterialTheme.typography.labelMedium, color = palette.onSurface)
+                                        Text(
+                                            "Replay onboarding",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.onSurface,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        )
+                                    }
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = palette.error.copy(alpha = 0.12f),
+                                        border = BorderStroke(1.dp, palette.error.copy(alpha = 0.38f)),
+                                        modifier = Modifier
+                                            .desktopBouncyPress()
+                                            .clip(CircleShape)
+                                            .clickable(onClick = controller::logout),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Rounded.Logout,
+                                                contentDescription = null,
+                                                tint = palette.error,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                            Text(
+                                                "Log out",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = palette.error,
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            OutlinedTextField(
-                                value = draftName,
-                                onValueChange = { draftName = it },
-                                singleLine = true,
-                                label = { Text("Display Name") },
-                                shape = RoundedCornerShape(14.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = palette.primary,
-                                    unfocusedBorderColor = palette.outlineVariant,
-                                    focusedTextColor = palette.onSurface,
-                                    unfocusedTextColor = palette.onSurface,
-                                ),
-                                modifier = Modifier.weight(1f),
+                            Text(
+                                "Stored locally on this PC only — no accounts or cloud upload.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.onSurfaceVariant,
                             )
-                            Button(
-                                onClick = {
-                                    controller.updateLocalProfile(draftName, ui.localAvatarIndex, ui.localAvatarPath)
-                                },
-                                shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.primary,
-                                    contentColor = palette.onPrimary,
-                                ),
-                                modifier = Modifier.desktopBouncyPress(),
-                            ) { Text("Save") }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                LocalAvatarBadge(
+                                    displayName = ui.localDisplayName,
+                                    avatarId = ui.localAvatarIndex,
+                                    avatarPath = ui.localAvatarPath,
+                                    sizeDp = 76,
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        ui.localDisplayName,
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.onSurface,
+                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = palette.surfaceContainer,
+                                        border = BorderStroke(1.dp, palette.outlineVariant),
+                                        modifier = Modifier
+                                            .desktopBouncyPress()
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                val chosen = pickLocalAvatarFile()
+                                                if (chosen != null) {
+                                                    controller.updateLocalProfile(draftName, ui.localAvatarIndex, chosen)
+                                                }
+                                            },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(Icons.Rounded.CameraAlt, null, tint = palette.primary, modifier = Modifier.size(16.dp))
+                                            Text("Change Photo", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
+                                        }
+                                    }
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                OutlinedTextField(
+                                    value = draftName,
+                                    onValueChange = { draftName = it },
+                                    singleLine = true,
+                                    label = { Text("Display Name") },
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = palette.primary,
+                                        unfocusedBorderColor = palette.outlineVariant,
+                                        focusedTextColor = palette.onSurface,
+                                        unfocusedTextColor = palette.onSurface,
+                                    ),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Button(
+                                    onClick = { controller.updateLocalProfile(draftName, ui.localAvatarIndex, ui.localAvatarPath) },
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.onPrimary),
+                                    modifier = Modifier.desktopBouncyPress(),
+                                ) { Text("Save") }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(palette.surfaceContainer.copy(alpha = 0.55f))
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Rounded.CalendarMonth, null, tint = palette.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                    Text("Member Since", style = MaterialTheme.typography.bodyMedium, color = palette.onSurfaceVariant)
+                                }
+                                Text(
+                                    memberSinceLabel,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = palette.onSurface,
+                                )
+                            }
                         }
                     }
                 }
 
-                // Card 2: Appearance
-                OpenToneGlassCard(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(24.dp),
-                ) {
-                    Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(Icons.Rounded.Palette, null, tint = palette.primary, modifier = Modifier.size(18.dp))
-                            Text("Appearance", style = MaterialTheme.typography.titleMedium, color = palette.onSurface)
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            DesktopThemeMode.entries.forEach { mode ->
-                                val active = ui.themeMode == mode
-                                val previewColors = when (mode) {
-                                    DesktopThemeMode.LIGHT -> listOf(Color(0xFFFFF5EF), Color(0xFFFF5A36))
-                                    DesktopThemeMode.DARK -> listOf(Color(0xFF17171A), Color(0xFFFF6F61))
-                                    DesktopThemeMode.BLACK_GLASS -> listOf(Color(0xFF000000), Color(0xFF28282E))
-                                    DesktopThemeMode.SYSTEM -> listOf(Color(0xFFE7E2DE), Color(0xFF222226))
+                SettingsTab.APPEARANCE -> {
+                    OpenToneGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Rounded.Palette, null, tint = palette.primary, modifier = Modifier.size(20.dp))
+                                Column {
+                                    Text("Appearance", style = MaterialTheme.typography.titleLarge, color = palette.onSurface)
+                                    Text("Make it yours", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
                                 }
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .desktopBouncyPress()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .clickable { controller.setThemeMode(mode) },
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        border = BorderStroke(
-                                            if (active) 2.dp else 1.dp,
-                                            if (active) palette.primary else palette.outlineVariant,
-                                        ),
-                                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                DesktopThemeMode.entries.forEach { mode ->
+                                    val active = ui.themeMode == mode
+                                    val previewColors = when (mode) {
+                                        DesktopThemeMode.LIGHT -> listOf(Color(0xFFFFF5EF), Color(0xFFFF5A1F))
+                                        DesktopThemeMode.DARK -> listOf(Color(0xFF17171A), palette.primary)
+                                        DesktopThemeMode.BLACK_GLASS -> listOf(Color(0xFF000000), Color(0xFF28282E))
+                                        DesktopThemeMode.SYSTEM -> listOf(Color(0xFFE7E2DE), Color(0xFF222226))
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .desktopBouncyPress()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable { controller.setThemeMode(mode) },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
-                                        Box(
-                                            Modifier.fillMaxSize().background(Brush.linearGradient(previewColors)),
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            border = BorderStroke(
+                                                if (active) 2.dp else 1.dp,
+                                                if (active) palette.primary else palette.outlineVariant,
+                                            ),
+                                            modifier = Modifier.fillMaxWidth().height(64.dp),
                                         ) {
-                                            if (active) {
-                                                Surface(
-                                                    shape = CircleShape,
-                                                    color = palette.primary,
-                                                    modifier = Modifier
-                                                        .align(Alignment.TopEnd)
-                                                        .padding(6.dp)
-                                                        .size(18.dp),
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                            Box(Modifier.fillMaxSize().background(Brush.linearGradient(previewColors))) {
+                                                if (active) {
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = palette.primary,
+                                                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp),
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                                        }
                                                     }
                                                 }
                                             }
                                         }
+                                        Text(mode.label, style = MaterialTheme.typography.labelLarge, color = if (active) palette.primary else palette.onSurface)
                                     }
+                                }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Accent Color", style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    DesktopAccentColor.entries.forEach { accent ->
+                                        val active = ui.accentColor == accent
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = accent.color,
+                                            border = BorderStroke(if (active) 3.dp else 1.dp, if (active) palette.onSurface else Color.White.copy(alpha = 0.45f)),
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .desktopBouncyPress()
+                                                .clip(CircleShape)
+                                                .clickable { controller.setAccentColor(accent) },
+                                        ) {
+                                            if (active) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(Icons.Rounded.Check, accent.label, tint = Color.White, modifier = Modifier.size(18.dp))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            SettingsSwitchRow(
+                                title = "Reduce Motion",
+                                subtitle = "Disable drifting waves and heavy transitions",
+                                checked = ui.reduceMotion,
+                                onCheckedChange = controller::setReduceMotion,
+                            )
+                            SettingsSwitchRow(
+                                title = "Accent Glow",
+                                subtitle = "Soft halo behind active controls and playing cards",
+                                checked = ui.glowEnabled,
+                                onCheckedChange = controller::setGlowEnabled,
+                            )
+                        }
+                    }
+                }
+
+                SettingsTab.PLAYBACK -> {
+                    OpenToneGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Rounded.PlayArrow, null, tint = palette.primary, modifier = Modifier.size(20.dp))
+                                Column {
+                                    Text("Playback", style = MaterialTheme.typography.titleLarge, color = palette.onSurface)
+                                    Text("Control how you listen", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
+                                }
+                            }
+                            SettingsSwitchRow(
+                                title = "Autoplay",
+                                subtitle = "Automatically advance to the next song when a track finishes",
+                                checked = ui.autoplayEnabled,
+                                onCheckedChange = controller::setAutoplayEnabled,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Crossfade", style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
                                     Text(
-                                        mode.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (active) palette.primary else palette.onSurface,
-                                        maxLines = 1,
+                                        if (ui.crossfadeSeconds == 0) "Off" else "${ui.crossfadeSeconds}s transition",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.onSurfaceVariant,
+                                    )
+                                }
+                                Box(Modifier.width(180.dp)) {
+                                    ThinRoundedSlider(
+                                        value = ui.crossfadeSeconds / 10f,
+                                        onValueChange = { controller.setCrossfadeSeconds((it * 10f).toInt()) },
+                                        inactiveColor = palette.outlineVariant,
+                                        activeColor = palette.primary,
                                     )
                                 }
                             }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column {
-                                Text("Reduce Motion", style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
-                                Text("For a calmer experience", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
-                            }
-                            Switch(
-                                checked = ui.reduceMotion,
-                                onCheckedChange = controller::setReduceMotion,
-                                colors = SwitchDefaults.colors(checkedTrackColor = palette.primary),
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column {
-                                Text("Coral Glow", style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
-                                Text("Soft halo behind active controls", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
-                            }
-                            Switch(
-                                checked = ui.glowEnabled,
-                                onCheckedChange = controller::setGlowEnabled,
-                                colors = SwitchDefaults.colors(checkedTrackColor = palette.primary),
-                            )
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                // Card 3: Playback
-                OpenToneGlassCard(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(24.dp),
-                ) {
-                    Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, null, tint = palette.primary, modifier = Modifier.size(18.dp))
-                            Text("Playback", style = MaterialTheme.typography.titleMedium, color = palette.onSurface)
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Default Volume", style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
-                                Text("Applied at startup (${playback.volumePercent}%)", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
-                            }
-                            Box(Modifier.width(150.dp)) {
-                                ThinRoundedSlider(
-                                    value = playback.volumePercent / 100f,
-                                    onValueChange = { controller.setVolume((it * 100).toInt()) },
-                                    inactiveColor = palette.outlineVariant,
-                                    activeColor = palette.primary,
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column {
-                                Text("Repeat Mode", style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
-                                Text("Cycle Off, All, or One", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
-                            }
-                            Button(
-                                onClick = controller::cycleRepeatMode,
-                                shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.surfaceContainer,
-                                    contentColor = palette.onSurface,
-                                ),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(
-                                    when (ui.repeatMode) {
-                                        1 -> "All"
-                                        2 -> "One"
-                                        else -> "Off"
-                                    },
-                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text("Default Volume", style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
+                                    Text("Current volume: ${playback.volumePercent}%", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
+                                }
+                                Box(Modifier.width(180.dp)) {
+                                    ThinRoundedSlider(
+                                        value = playback.volumePercent / 100f,
+                                        onValueChange = { controller.setVolume((it * 100).toInt()) },
+                                        inactiveColor = palette.outlineVariant,
+                                        activeColor = palette.primary,
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column {
+                                    Text("Repeat Mode", style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
+                                    Text("Cycle Off, All, or One", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
+                                }
+                                Button(
+                                    onClick = controller::cycleRepeatMode,
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.surfaceContainer, contentColor = palette.onSurface),
+                                ) {
+                                    Text(when (ui.repeatMode) { 1 -> "All"; 2 -> "One"; else -> "Off" })
+                                }
                             }
                         }
                     }
                 }
 
-                // Card 4: Audio
-                OpenToneGlassCard(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(24.dp),
-                ) {
-                    Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(Icons.Rounded.GraphicEq, null, tint = palette.primary, modifier = Modifier.size(18.dp))
-                            Text("Audio", style = MaterialTheme.typography.titleMedium, color = palette.onSurface)
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column {
-                                Text("Audio Engine", style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
-                                Text(
-                                    if (playback.engineAvailable) "${playback.engineName} ready" else playback.errorMessage ?: "Unavailable",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (playback.engineAvailable) palette.onSurfaceVariant else palette.error,
-                                )
+                SettingsTab.AUDIO -> {
+                    OpenToneGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Rounded.GraphicEq, null, tint = palette.primary, modifier = Modifier.size(20.dp))
+                                Column {
+                                    Text("Audio", style = MaterialTheme.typography.titleLarge, color = palette.onSurface)
+                                    Text("Fine-tune your sound", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
+                                }
                             }
-                            Surface(
-                                shape = CircleShape,
-                                color = palette.surfaceContainer,
-                                border = BorderStroke(1.dp, palette.outlineVariant),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(
-                                    text = playback.engineName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = palette.onSurface,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                )
+                                Column {
+                                    Text("Audio Engine", style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
+                                    Text(
+                                        if (playback.engineAvailable) "${playback.engineName} ready" else playback.errorMessage ?: "Unavailable",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (playback.engineAvailable) palette.onSurfaceVariant else palette.error,
+                                    )
+                                }
+                                Surface(shape = CircleShape, color = palette.surfaceContainer, border = BorderStroke(1.dp, palette.outlineVariant)) {
+                                    Text(playback.engineName, style = MaterialTheme.typography.labelLarge, color = palette.onSurface, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+                                }
                             }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column {
-                                Text("Equalizer", style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
-                                Text("5-band DSP arrives in Phase 3", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Audio Quality", style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    listOf("High", "Medium", "Low").forEach { q ->
+                                        val active = ui.audioQuality.equals(q, ignoreCase = true)
+                                        Button(
+                                            onClick = { controller.setAudioQuality(q) },
+                                            shape = CircleShape,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = if (active) palette.primary else palette.surfaceContainer,
+                                                contentColor = if (active) palette.onPrimary else palette.onSurface,
+                                            ),
+                                            modifier = Modifier.desktopBouncyPress(),
+                                        ) { Text(q) }
+                                    }
+                                }
                             }
-                            Button(
-                                onClick = { controller.navigate(DesktopScreen.EQUALIZER) },
-                                shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.surfaceContainer,
-                                    contentColor = palette.onSurface,
-                                ),
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Output Device", style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
+                                    Button(
+                                        onClick = controller::refreshOutputDevices,
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = palette.surfaceContainer, contentColor = palette.onSurface),
+                                    ) { Text("Refresh") }
+                                }
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ui.outputDevices.forEach { dev ->
+                                        val active = ui.outputDeviceId == dev.id
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (active) palette.primaryContainer else palette.surfaceContainer,
+                                            border = BorderStroke(1.dp, if (active) palette.primary else palette.outlineVariant),
+                                            modifier = Modifier
+                                                .desktopBouncyPress()
+                                                .clip(CircleShape)
+                                                .clickable { controller.setOutputDevice(dev.id) },
+                                        ) {
+                                            Text(
+                                                dev.description,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (active) palette.primary else palette.onSurface,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Icon(Icons.Rounded.Tune, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Open Equalizer")
+                                Column {
+                                    Text("5-Band Equalizer", style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
+                                    Text(
+                                        if (ui.eqEnabled) "Active preset: ${ui.eqPreset}" else "Flat (bypassed)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.onSurfaceVariant,
+                                    )
+                                }
+                                Button(
+                                    onClick = { controller.navigate(DesktopScreen.EQUALIZER) },
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.onPrimary),
+                                ) {
+                                    Icon(Icons.Rounded.Tune, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Open Equalizer")
+                                }
                             }
                         }
                     }
                 }
+
+                SettingsTab.STORAGE -> {
+                    OpenToneGlassCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Rounded.Tune, null, tint = palette.primary, modifier = Modifier.size(20.dp))
+                                Text("Cache & Data", style = MaterialTheme.typography.titleLarge, color = palette.onSurface)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                val mb = ui.cacheSizeBytes / (1024.0 * 1024.0)
+                                Column {
+                                    Text("Lyrics & Temp Cache", style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
+                                    Text("${"%.2f".format(mb)} MB used on disk", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
+                                }
+                                Button(
+                                    onClick = controller::clearCache,
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.surfaceContainer, contentColor = palette.error),
+                                    modifier = Modifier.desktopBouncyPress(),
+                                ) { Text("Clear Cache") }
+                            }
+                            Text(
+                                "Clearing cache never deletes your liked songs, playlists, local profile, or offline downloads.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                SettingsTab.ABOUT -> Unit
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val palette = LocalOpenTonePalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = palette.onSurface)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = palette.primary),
+        )
     }
 }

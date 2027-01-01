@@ -12,17 +12,17 @@ class DesktopBuildInfoTest {
     @Test
     fun buildInfoMatchesSingleSourceOfTruth() {
         assertEquals("OpenTone Desktop", DesktopBuildInfo.APP_NAME)
-        assertEquals("1.0.0", DesktopBuildInfo.VERSION_NAME)
-        assertEquals(1, DesktopBuildInfo.GENERATION)
-        assertEquals("v1.0 \u00b7 Gen 1", DesktopBuildInfo.SHORT_VERSION)
+        assertEquals("2.0.0", DesktopBuildInfo.VERSION_NAME)
+        assertEquals(2, DesktopBuildInfo.GENERATION)
+        assertEquals("v2.0 \u00b7 Gen 2", DesktopBuildInfo.SHORT_VERSION)
         assertEquals("Maintained & made by Aerous Labs", DesktopBuildInfo.MAINTAINER)
         assertEquals("Developed by Ahnaf Islam Rafi", DesktopBuildInfo.DEVELOPER)
     }
 
     @Test
     fun themeTokensMatchAndroidBrandColors() {
-        assertEquals(Color(0xFFFF6F61), DesktopThemeTokens.BrandCoral)
-        assertEquals(Color(0xFF161618), DesktopThemeTokens.BrandCharcoal)
+        assertEquals(Color(0xFFFF5A1F), DesktopThemeTokens.BrandCoral)
+        assertEquals(Color(0xFF121215), DesktopThemeTokens.BrandCharcoal)
         assertFalse(DesktopThemeTokens.Light.isDark)
         assertTrue(DesktopThemeTokens.Dark.isDark)
         assertTrue(DesktopThemeTokens.BlackGlass.isBlackGlass)

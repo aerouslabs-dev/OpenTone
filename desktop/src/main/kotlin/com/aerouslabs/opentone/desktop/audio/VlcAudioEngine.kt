@@ -4,6 +4,7 @@ import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.StringArray
+import com.sun.jna.Structure
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,8 +31,33 @@ private interface LibVlc : Library {
     fun libvlc_audio_set_volume(player: Pointer, volume: Int): Int
     fun libvlc_audio_equalizer_new(): Pointer?
     fun libvlc_audio_equalizer_release(eq: Pointer)
+    fun libvlc_audio_equalizer_set_preamp(eq: Pointer, preamp: Float): Int
+    fun libvlc_audio_equalizer_get_preamp(eq: Pointer): Float
     fun libvlc_audio_equalizer_set_amp_at_index(eq: Pointer, amp: Float, bandIndex: Int): Int
     fun libvlc_media_player_set_equalizer(player: Pointer, eq: Pointer?): Int
+    fun libvlc_audio_output_device_enum(player: Pointer): LibVlcAudioDevice?
+    fun libvlc_audio_output_device_list_release(list: LibVlcAudioDevice?)
+    fun libvlc_audio_output_device_set(player: Pointer, module: String?, deviceId: String)
+}
+
+@Structure.FieldOrder("next", "device", "description")
+open class LibVlcAudioDevice : Structure() {
+    @JvmField var next: LibVlcAudioDevice.ByReference? = null
+    @JvmField var device: String? = null
+    @JvmField var description: String? = null
+    class ByReference : LibVlcAudioDevice(), Structure.ByReference
+}
+
+/** Computes libVLC preamp gain (12 dB for Flat to match bypassed loudness, minus largest boost to prevent clipping). */
+fun computeVlcEqPreampDb(bandsDb: List<Float>): Float {
+    val maxPositive = bandsDb.maxOrNull()?.let { if (it > 0f) it else 0f } ?: 0f
+    return (12f - maxPositive).coerceIn(-20f, 12f)
+}
+
+/** Computes UI-displayed preamp offset (0.0 dB for Flat, negative dB when bands are boosted). */
+fun computeSafeEqPreampDb(bandsDb: List<Float>): Float {
+    val maxPositive = bandsDb.maxOrNull() ?: 0f
+    return if (maxPositive <= 0f) 0f else (-maxPositive).coerceIn(-12f, 0f)
 }
 
 /**
@@ -48,6 +74,7 @@ class VlcAudioEngine : DesktopAudioEngine {
     private var equalizer: Pointer? = null
     private var eqEnabled: Boolean = false
     private var eqBandsDb: List<Float> = listOf(0f, 0f, 0f, 0f, 0f)
+    private var selectedOutputDeviceId: String = ""
     private var wasPlayingOrActive: Boolean = false
     private var completionReported: Boolean = false
 
@@ -107,6 +134,9 @@ class VlcAudioEngine : DesktopAudioEngine {
             return
         }
         lib.libvlc_audio_set_volume(activePlayer, _state.value.volumePercent.coerceIn(0, 100))
+        if (selectedOutputDeviceId.isNotBlank()) {
+            runCatching { lib.libvlc_audio_output_device_set(activePlayer, null, selectedOutputDeviceId) }
+        }
         applyEqualizer(lib, activePlayer)
         wasPlayingOrActive = false
         completionReported = false
@@ -150,12 +180,48 @@ class VlcAudioEngine : DesktopAudioEngine {
         applyEqualizer(lib, p)
     }
 
+    override fun listOutputDevices(): List<AudioOutputDevice> {
+        val lib = vlc ?: return listOf(AudioOutputDevice("", "System Default"))
+        val p = player ?: return listOf(AudioOutputDevice("", "System Default"))
+        val devices = mutableListOf(AudioOutputDevice("", "System Default"))
+        runCatching {
+            val head = lib.libvlc_audio_output_device_enum(p) ?: return@runCatching
+            try {
+                var cur: LibVlcAudioDevice? = head
+                while (cur != null) {
+                    val id = cur.device.orEmpty()
+                    val desc = cur.description.orEmpty().ifBlank { id }
+                    if (id.isNotBlank()) {
+                        devices.add(AudioOutputDevice(id, desc))
+                    }
+                    cur = cur.next
+                }
+            } finally {
+                lib.libvlc_audio_output_device_list_release(head)
+            }
+        }
+        return devices.distinctBy { it.id }
+    }
+
+    override fun setOutputDevice(deviceId: String) {
+        selectedOutputDeviceId = deviceId
+        val lib = vlc ?: return
+        val p = player ?: return
+        if (deviceId.isNotBlank()) {
+            runCatching { lib.libvlc_audio_output_device_set(p, null, deviceId) }
+        }
+    }
+
     private fun applyEqualizer(lib: LibVlc, p: Pointer) {
         if (!eqEnabled || eqBandsDb.size < 5) {
             runCatching { lib.libvlc_media_player_set_equalizer(p, null) }
             return
         }
         val eq = equalizer ?: lib.libvlc_audio_equalizer_new()?.also { equalizer = it } ?: return
+        // libVLC preamp 0 dB actually attenuates by -12 dB relative to bypassed audio.
+        // Send 12 dB for Flat so volume stays identical, minus the largest positive boost to prevent clipping.
+        val preampDb = computeVlcEqPreampDb(eqBandsDb)
+        runCatching { lib.libvlc_audio_equalizer_set_preamp(eq, preampDb) }
         // Map our 5 bands (60, 230, 910, 3.6k, 14k) across VLC's 10-band ISO equalizer
         val mapping = listOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9)
         val gains = listOf(

@@ -7,7 +7,10 @@ import com.aerouslabs.opentone.core.model.MediaId
 import com.aerouslabs.opentone.core.model.Track
 import com.aerouslabs.opentone.desktop.audio.DesktopAudioEngine
 import com.aerouslabs.opentone.desktop.audio.EnginePlaybackState
+import com.aerouslabs.opentone.desktop.audio.computeSafeEqPreampDb
+import com.aerouslabs.opentone.desktop.audio.computeVlcEqPreampDb
 import com.aerouslabs.opentone.desktop.audio.createDesktopAudioEngine
+import com.aerouslabs.opentone.desktop.theme.sanitizeDisplayText
 import com.aerouslabs.opentone.desktop.state.DesktopListeningStats
 import com.aerouslabs.opentone.desktop.state.DesktopPlayerController
 import com.aerouslabs.opentone.desktop.state.DesktopStatsStore
@@ -72,6 +75,27 @@ class AudioAndWrappedTest {
         assertTrue(eligible.isEligible)
         assertEquals(2026, eligible.year)
         assertEquals(10, eligible.distinctSongs30s)
+    }
+
+    @Test
+    fun equalizerPreampPreservesFlatLoudnessAndPreventsClipping() {
+        // UI display offset
+        assertEquals(0f, computeSafeEqPreampDb(listOf(0f, 0f, 0f, 0f, 0f)))
+        assertEquals(0f, computeSafeEqPreampDb(listOf(-2f, -4f, 0f, -1f, -3f)))
+        assertEquals(-6f, computeSafeEqPreampDb(listOf(6f, 3.5f, 0f, 0.5f, 1f)))
+        assertEquals(-12f, computeSafeEqPreampDb(listOf(12f, 2f, 0f, 0f, 0f)))
+
+        // libVLC preamp (12 dB = unity loudness, minus max boost to prevent clipping)
+        assertEquals(12f, computeVlcEqPreampDb(listOf(0f, 0f, 0f, 0f, 0f)))
+        assertEquals(12f, computeVlcEqPreampDb(listOf(-2f, -4f, 0f, -1f, -3f)))
+        assertEquals(6f, computeVlcEqPreampDb(listOf(6f, 3.5f, 0f, 0.5f, 1f)))
+        assertEquals(0f, computeVlcEqPreampDb(listOf(12f, 2f, 0f, 0f, 0f)))
+    }
+
+    @Test
+    fun sanitizeDisplayTextRemovesZeroWidthAndReplacementBoxes() {
+        assertEquals("ARIJIT SINGH, SAMIRA KOPPIKAR", sanitizeDisplayText("ARIJIT SINGH,\u200B\uFFFC SAMIRA\u00A0KOPPIKAR\uFEFF"))
+        assertEquals("Clean Title", sanitizeDisplayText("Clean\u200D Title\uFFFD"))
     }
 
     @Test

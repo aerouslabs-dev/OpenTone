@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -70,7 +71,8 @@ fun Modifier.coralGlow(
 }
 
 /**
- * Shared glass panel supporting Light frosted glass, Dark glass, and real translucent Black Glass.
+ * Shared real translucent glass panel WITHOUT shadowElevation on transparent surfaces
+ * (eliminates Skia's inner shadow rectangle artifact).
  */
 @Composable
 fun OpenToneGlassCard(
@@ -78,30 +80,36 @@ fun OpenToneGlassCard(
     shape: Shape = RoundedCornerShape(24.dp),
     glow: Boolean = false,
     glowColor: Color = LocalOpenTonePalette.current.primary,
+    borderColor: Color? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val palette = LocalOpenTonePalette.current
-    val bgColor = when {
-        palette.isBlackGlass -> Color(0x9E101014)
-        palette.isDark -> palette.surface.copy(alpha = 0.80f)
-        else -> palette.surface.copy(alpha = 0.82f)
+    val glassBrush = when {
+        palette.isBlackGlass -> Brush.linearGradient(
+            listOf(Color(0x99141418), Color(0x780C0C10)),
+        )
+        palette.isDark -> Brush.linearGradient(
+            listOf(Color(0xB8211E20), Color(0x94161518)),
+        )
+        else -> Brush.linearGradient(
+            listOf(Color(0xC8FFFFFF), Color(0x99FFF7F2)),
+        )
     }
-    val borderColor = when {
+    val resolvedBorderColor = borderColor ?: when {
+        glow -> glowColor.copy(alpha = 0.72f)
         palette.isBlackGlass -> Color.White.copy(alpha = 0.16f)
-        palette.isDark -> Color.White.copy(alpha = 0.10f)
-        else -> Color.White.copy(alpha = 0.72f)
+        palette.isDark -> Color.White.copy(alpha = 0.14f)
+        else -> Color.White.copy(alpha = 0.88f)
     }
-    val finalBorder = if (glow) glowColor.copy(alpha = 0.55f) else borderColor
 
-    Surface(
-        modifier = modifier.coralGlow(enabled = glow, color = glowColor, alpha = 0.24f, spread = 14.dp),
-        shape = shape,
-        color = bgColor,
-        border = BorderStroke(1.dp, finalBorder),
-        shadowElevation = if (palette.isBlackGlass) 0.dp else 8.dp,
-    ) {
-        Box(content = content)
-    }
+    Box(
+        modifier = modifier
+            .coralGlow(enabled = glow, color = glowColor, alpha = 0.28f, spread = 16.dp)
+            .clip(shape)
+            .background(brush = glassBrush, shape = shape)
+            .border(BorderStroke(1.dp, resolvedBorderColor), shape),
+        content = content,
+    )
 }
 
 /**
@@ -152,33 +160,33 @@ fun AnimatedWaveBackdrop(
             )
         }
 
-        // Top-left layered coral & charcoal waves
+        // Top-left layered coral & charcoal waves (kept compact so page headers always stay high-contrast)
         val softWave = Path().apply {
             moveTo(0f, 0f)
-            lineTo(w * 0.44f + dx, 0f)
-            cubicTo(w * 0.33f + dx, h * 0.18f + dy, w * 0.22f, h * 0.16f + dy, w * 0.14f, h * 0.30f)
-            cubicTo(w * 0.08f, h * 0.40f, w * 0.04f, h * 0.47f, 0f, h * 0.54f + dy)
+            lineTo(w * 0.34f + dx, 0f)
+            cubicTo(w * 0.24f + dx, h * 0.11f + dy, w * 0.16f, h * 0.10f + dy, w * 0.10f, h * 0.19f)
+            cubicTo(w * 0.05f, h * 0.26f, w * 0.025f, h * 0.31f, 0f, h * 0.36f + dy)
             close()
         }
-        drawPath(softWave, palette.primary.copy(alpha = if (palette.isDark) 0.18f else 0.15f))
+        drawPath(softWave, palette.primary.copy(alpha = if (palette.isDark) 0.16f else 0.14f))
 
         val coralWave = Path().apply {
             moveTo(0f, 0f)
-            lineTo(w * 0.28f + dx * 0.6f, 0f)
-            cubicTo(w * 0.20f + dx * 0.5f, h * 0.13f, w * 0.12f, h * 0.13f + dy * 0.6f, w * 0.06f, h * 0.25f)
-            cubicTo(w * 0.03f, h * 0.31f, w * 0.015f, h * 0.36f, 0f, h * 0.40f)
+            lineTo(w * 0.21f + dx * 0.5f, 0f)
+            cubicTo(w * 0.15f + dx * 0.4f, h * 0.08f, w * 0.09f, h * 0.08f + dy * 0.4f, w * 0.045f, h * 0.16f)
+            cubicTo(w * 0.02f, h * 0.20f, w * 0.01f, h * 0.23f, 0f, h * 0.26f)
             close()
         }
-        drawPath(coralWave, palette.primary.copy(alpha = if (palette.isDark) 0.36f else 0.86f))
+        drawPath(coralWave, palette.primary.copy(alpha = if (palette.isDark) 0.28f else 0.62f))
 
         val darkWave = Path().apply {
             moveTo(0f, 0f)
-            lineTo(w * 0.14f, 0f)
-            cubicTo(w * 0.10f, h * 0.09f + dy * 0.4f, w * 0.06f, h * 0.12f, w * 0.03f, h * 0.19f)
-            lineTo(0f, h * 0.25f)
+            lineTo(w * 0.09f, 0f)
+            cubicTo(w * 0.065f, h * 0.055f + dy * 0.3f, w * 0.04f, h * 0.075f, w * 0.02f, h * 0.11f)
+            lineTo(0f, h * 0.14f)
             close()
         }
-        drawPath(darkWave, if (palette.isDark) Color(0xFF1F1F26) else Color(0xFF161618))
+        drawPath(darkWave, (if (palette.isDark) Color(0xFF1F1F26) else Color(0xFF161618)).copy(alpha = 0.86f))
 
         // Bottom-right sweeping coral wave + floating vinyl silhouette
         val brWave = Path().apply {

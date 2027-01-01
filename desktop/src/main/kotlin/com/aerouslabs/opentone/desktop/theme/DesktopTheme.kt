@@ -24,6 +24,42 @@ enum class DesktopThemeMode(val label: String) {
     SYSTEM("System"),
 }
 
+enum class DesktopAccentColor(val label: String, val color: Color, val lightContainer: Color, val darkContainer: Color) {
+    ORANGE("Orange", Color(0xFFFF5A1F), Color(0xFFFFE6DA), Color(0xFF471B0E)),
+    CORAL("Coral", Color(0xFFFF6F61), Color(0xFFFFE5E2), Color(0xFF471C19)),
+    ROSE("Rose", Color(0xFFF43F5E), Color(0xFFFFE4E8), Color(0xFF4A1520)),
+    VIOLET("Violet", Color(0xFF8B5CF6), Color(0xFFEDE9FE), Color(0xFF2D1D54)),
+    BLUE("Blue", Color(0xFF3B82F6), Color(0xFFDBEAFE), Color(0xFF172B4D)),
+    EMERALD("Emerald", Color(0xFF10B981), Color(0xFFD1FAE5), Color(0xFF0F3527)),
+    AMBER("Amber", Color(0xFFF59E0B), Color(0xFFFEF3C7), Color(0xFF422C0A)),
+}
+
+/**
+ * Strips invisible/control/tofu formatting characters (e.g. zero-width spaces, bidi marks,
+ * object replacement glyphs) that show up as broken boxes in custom fonts.
+ */
+fun sanitizeDisplayText(raw: String): String {
+    if (raw.isEmpty()) return raw
+    val sb = StringBuilder(raw.length)
+    var i = 0
+    while (i < raw.length) {
+        val cp = raw.codePointAt(i)
+        val charCount = Character.charCount(cp)
+        when {
+            cp == 0x00A0 || cp == 0x2007 || cp == 0x202F || cp == 0x2000 || cp == 0x2001 || cp == 0x2002 || cp == 0x2003 -> sb.append(' ')
+            cp in 0x200B..0x200F -> Unit // zero-width / directional marks
+            cp in 0x202A..0x202E -> Unit // bidi embeddings/overrides
+            cp in 0x2060..0x206F -> Unit // word joiner / invisible math operators
+            cp == 0xFEFF || cp == 0xFFFC || cp == 0xFFFD || cp == 0x00AD -> Unit // BOM / replacement / soft hyphen
+            Character.getType(cp) == Character.FORMAT.toInt() -> Unit
+            Character.getType(cp) == Character.CONTROL.toInt() && cp != '\n'.code && cp != '\t'.code -> Unit
+            else -> sb.appendCodePoint(cp)
+        }
+        i += charCount
+    }
+    return sb.toString().replace(Regex("\\s{2,}"), " ").trim()
+}
+
 fun detectWindowsDarkTheme(): Boolean {
     val os = System.getProperty("os.name").orEmpty()
     if (!os.contains("Windows", ignoreCase = true)) return false
@@ -99,25 +135,25 @@ object DesktopThemeTokens {
         Font("font/urbanist.ttf", weight = FontWeight.Bold),
     )
 
-    val BrandCoral = Color(0xFFFF6F61)
-    val BrandCharcoal = Color(0xFF161618)
+    val BrandCoral = Color(0xFFFF5A1F)
+    val BrandCharcoal = Color(0xFF121215)
     val DecorativeMuted = Color(0xFFB9BBD1)
-    val ReadableMutedLight = Color(0xFF6B6D80)
+    val ReadableMutedLight = Color(0xFF6B6260)
 
     val Light = OpenTonePalette(
         primary = BrandCoral,
-        onPrimary = BrandCharcoal,
-        primaryContainer = Color(0xFFFFE5E2),
-        onPrimaryContainer = Color(0xFF5A1610),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFFFE3D4),
+        onPrimaryContainer = Color(0xFF4A1606),
         secondary = BrandCharcoal,
         onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFECECF2),
+        secondaryContainer = Color(0xFFECE6E2),
         onSecondaryContainer = BrandCharcoal,
-        background = Color(0xFFFBF9F8),
+        background = Color(0xFFFFF3EC),
         onBackground = BrandCharcoal,
         surface = Color(0xFFFFFFFF),
-        surfaceVariant = Color(0xFFF1EFF2),
-        surfaceContainerLow = Color(0xFFF8F6F7),
+        surfaceVariant = Color(0xFFF6EBE4),
+        surfaceContainerLow = Color(0xFFFFF7F2),
         surfaceContainer = Color(0xFFF2F0F3),
         surfaceContainerHigh = Color(0xFFE7E5EB),
         outline = Color(0xFF8C8FA3),
@@ -313,13 +349,24 @@ object DesktopThemeTokens {
 @Composable
 fun OpenToneDesktopTheme(
     mode: DesktopThemeMode = DesktopThemeMode.LIGHT,
+    accent: DesktopAccentColor = DesktopAccentColor.ORANGE,
     content: @Composable () -> Unit,
 ) {
-    val palette = when (mode) {
+    val basePalette = when (mode) {
         DesktopThemeMode.LIGHT -> DesktopThemeTokens.Light
         DesktopThemeMode.DARK -> DesktopThemeTokens.Dark
         DesktopThemeMode.BLACK_GLASS -> DesktopThemeTokens.BlackGlass
         DesktopThemeMode.SYSTEM -> if (detectWindowsDarkTheme()) DesktopThemeTokens.Dark else DesktopThemeTokens.Light
+    }
+    val palette = if (accent == DesktopAccentColor.ORANGE) {
+        basePalette
+    } else {
+        basePalette.copy(
+            primary = accent.color,
+            primaryContainer = if (basePalette.isDark) accent.darkContainer else accent.lightContainer,
+            onPrimaryContainer = if (basePalette.isDark) Color(0xFFFFFFFF) else Color(0xFF161618),
+            logoInner = accent.color,
+        )
     }
     val scheme = if (palette.isDark) {
         darkColorScheme(

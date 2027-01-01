@@ -25,10 +25,13 @@ import java.net.URLEncoder
 import com.aerouslabs.opentone.core.model.FeedSection
 import com.aerouslabs.opentone.core.model.Outcome
 import com.aerouslabs.opentone.core.model.Track
+import com.aerouslabs.opentone.desktop.audio.AudioOutputDevice
 import com.aerouslabs.opentone.desktop.audio.DesktopAudioEngine
 import com.aerouslabs.opentone.desktop.audio.EnginePlaybackState
 import com.aerouslabs.opentone.desktop.audio.createDesktopAudioEngine
+import com.aerouslabs.opentone.desktop.theme.DesktopAccentColor
 import com.aerouslabs.opentone.desktop.theme.DesktopThemeMode
+import com.aerouslabs.opentone.desktop.theme.sanitizeDisplayText
 import com.aerouslabs.opentone.desktop.ui.OnboardingStage
 import com.aerouslabs.opentone.sources.youtube.YouTubeSource
 import com.aerouslabs.opentone.sources.youtube.YouTubeStreamResolver
@@ -73,8 +76,11 @@ enum class DesktopScreen(val label: String) {
 data class DesktopUiState(
     val showOnboarding: Boolean = true,
     val onboardingStage: OnboardingStage = OnboardingStage.SPLASH,
+    val firstLaunchCompleted: Boolean = false,
+    val firstLaunchDate: String = LocalDate.now().toString(),
     val screen: DesktopScreen = DesktopScreen.HOME,
     val themeMode: DesktopThemeMode = DesktopThemeMode.LIGHT,
+    val accentColor: DesktopAccentColor = DesktopAccentColor.ORANGE,
     val reduceMotion: Boolean = false,
     val glowEnabled: Boolean = true,
     val localDisplayName: String = "Listener",
@@ -82,6 +88,12 @@ data class DesktopUiState(
     val localAvatarPath: String? = null,
     val defaultVolume: Int = 80,
     val contentRegion: String = "US",
+    val audioQuality: String = "High",
+    val outputDeviceId: String = "",
+    val outputDevices: List<AudioOutputDevice> = listOf(AudioOutputDevice("", "System Default")),
+    val crossfadeSeconds: Int = 0,
+    val autoplayEnabled: Boolean = true,
+    val cacheSizeBytes: Long = 0L,
     val homeLoading: Boolean = false,
     val homeSections: List<FeedSection> = emptyList(),
     val homeError: String? = null,
@@ -109,6 +121,7 @@ data class DesktopUiState(
     val downloads: List<DownloadedTrackEntry> = emptyList(),
     val downloadProgress: Map<String, Float> = emptyMap(),
     val updateState: DesktopUpdateState = DesktopUpdateState.Idle,
+    val showUpdatePopup: Boolean = false,
     val wrappedSummary: WrappedSummary = DesktopStatsStore.computeSummary(DesktopListeningStats()),
 )
 
@@ -168,11 +181,15 @@ class DesktopPlayerController(
     init {
         if (prefsStore != null) {
             val prefs = prefsStore.load()
+            val resolvedFirstDate = prefs.firstLaunchDate.ifBlank { LocalDate.now().toString() }
             _uiState.update {
                 it.copy(
-                    showOnboarding = !prefs.firstLaunchCompleted,
+                    showOnboarding = true,
                     onboardingStage = OnboardingStage.SPLASH,
+                    firstLaunchCompleted = prefs.firstLaunchCompleted,
+                    firstLaunchDate = resolvedFirstDate,
                     themeMode = prefs.toThemeMode(),
+                    accentColor = DesktopAccentColor.entries.firstOrNull { it.name == prefs.accentColor } ?: DesktopAccentColor.ORANGE,
                     reduceMotion = prefs.reduceMotion,
                     glowEnabled = prefs.glowEnabled,
                     localDisplayName = prefs.localDisplayName.ifBlank { "Listener" },
@@ -180,6 +197,10 @@ class DesktopPlayerController(
                     localAvatarPath = prefs.localAvatarPath,
                     defaultVolume = prefs.defaultVolume.coerceIn(0, 100),
                     contentRegion = prefs.contentRegion.ifBlank { "US" },
+                    audioQuality = prefs.audioQuality.ifBlank { "High" },
+                    outputDeviceId = prefs.outputDeviceId,
+                    crossfadeSeconds = prefs.crossfadeSeconds.coerceIn(0, 10),
+                    autoplayEnabled = prefs.autoplayEnabled,
                     likedTracks = libraryData.likedTracks,
                     playlists = libraryData.playlists,
                     localFolders = libraryData.localFolders,
@@ -191,7 +212,12 @@ class DesktopPlayerController(
                 )
             }
             engine.setVolume(prefs.defaultVolume.coerceIn(0, 100))
+            engine.setOutputDevice(prefs.outputDeviceId)
             engine.setEqualizer(prefs.eqEnabled, if (prefs.eqBands.size == 5) prefs.eqBands else listOf(0f, 0f, 0f, 0f, 0f))
+            if (prefs.firstLaunchDate.isBlank()) {
+                persistPrefs()
+            }
+            refreshCacheSize()
             if (libraryData.localFolders.isNotEmpty()) {
                 rescanLocalFolders()
             }
@@ -226,7 +252,7 @@ class DesktopPlayerController(
         val today = LocalDate.now()
         val epochDay = today.toEpochDay()
         val year = today.year
-        val artist = track.artists.joinToString(", ") { it.name }.ifBlank { "Unknown Artist" }
+        val artist = sanitizeDisplayText(track.artists.joinToString(", ") { it.name }).ifBlank { "Unknown Artist" }
         val isNewPlay = lastTrackedTrackId != id
         if (isNewPlay) {
             lastTrackedTrackId = id
@@ -308,11 +334,39 @@ class DesktopPlayerController(
     fun advanceSplashToWelcome() {
         _uiState.update {
             if (it.showOnboarding && it.onboardingStage == OnboardingStage.SPLASH) {
-                it.copy(onboardingStage = OnboardingStage.WELCOME)
+                if (!it.firstLaunchCompleted) {
+                    it.copy(onboardingStage = OnboardingStage.WELCOME)
+                } else {
+                    it.copy(showOnboarding = false)
+                }
             } else {
                 it
             }
         }
+    }
+
+    fun replayOnboarding() {
+        _uiState.update {
+            it.copy(
+                showOnboarding = true,
+                onboardingStage = OnboardingStage.WELCOME,
+            )
+        }
+    }
+
+    fun logout() {
+        _uiState.update {
+            it.copy(
+                showOnboarding = true,
+                onboardingStage = OnboardingStage.WELCOME,
+                firstLaunchCompleted = false,
+                localDisplayName = "Listener",
+                localAvatarIndex = 0,
+                localAvatarPath = null,
+                screen = DesktopScreen.HOME,
+            )
+        }
+        persistPrefs()
     }
 
     fun goToProfileSetup() {
@@ -320,7 +374,7 @@ class DesktopPlayerController(
     }
 
     fun skipOnboarding() {
-        _uiState.update { it.copy(showOnboarding = false) }
+        _uiState.update { it.copy(showOnboarding = false, firstLaunchCompleted = true) }
         persistPrefs()
     }
 
@@ -329,6 +383,7 @@ class DesktopPlayerController(
         _uiState.update {
             it.copy(
                 showOnboarding = false,
+                firstLaunchCompleted = true,
                 localDisplayName = cleanName,
                 localAvatarIndex = avatarId,
                 localAvatarPath = avatarPath,
@@ -373,20 +428,85 @@ class DesktopPlayerController(
         _uiState.update { it.copy(lyricsSyncEnabled = !it.lyricsSyncEnabled) }
     }
 
+    fun setAccentColor(accent: DesktopAccentColor) {
+        _uiState.update { it.copy(accentColor = accent) }
+        persistPrefs()
+    }
+
+    fun setAudioQuality(quality: String) {
+        _uiState.update { it.copy(audioQuality = quality) }
+        persistPrefs()
+    }
+
+    fun setOutputDevice(deviceId: String) {
+        _uiState.update { it.copy(outputDeviceId = deviceId) }
+        engine.setOutputDevice(deviceId)
+        persistPrefs()
+    }
+
+    fun refreshOutputDevices() {
+        val list = engine.listOutputDevices()
+        _uiState.update { it.copy(outputDevices = list) }
+    }
+
+    fun setCrossfadeSeconds(seconds: Int) {
+        _uiState.update { it.copy(crossfadeSeconds = seconds.coerceIn(0, 10)) }
+        persistPrefs()
+    }
+
+    fun setAutoplayEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(autoplayEnabled = enabled) }
+        persistPrefs()
+    }
+
+    fun refreshCacheSize() {
+        scope.launch(Dispatchers.IO) {
+            val lyricsDir = File(System.getProperty("java.io.tmpdir"), "opentone-desktop-lyrics")
+            val nativeDir = File(System.getProperty("java.io.tmpdir"), "opentone-native")
+            val size = folderSize(lyricsDir) + folderSize(nativeDir)
+            _uiState.update { it.copy(cacheSizeBytes = size) }
+        }
+    }
+
+    fun clearCache() {
+        scope.launch(Dispatchers.IO) {
+            val lyricsDir = File(System.getProperty("java.io.tmpdir"), "opentone-desktop-lyrics")
+            runCatching { lyricsDir.deleteRecursively() }
+            runCatching { lyricsDir.mkdirs() }
+            refreshCacheSize()
+        }
+    }
+
+    private fun folderSize(dir: File): Long {
+        if (!dir.exists()) return 0L
+        return runCatching {
+            dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        }.getOrDefault(0L)
+    }
+
     private fun persistPrefs() {
         val store = prefsStore ?: return
         val st = _uiState.value
         store.save(
             DesktopPreferences(
-                firstLaunchCompleted = !st.showOnboarding,
+                firstLaunchCompleted = st.firstLaunchCompleted,
+                firstLaunchDate = st.firstLaunchDate,
                 localDisplayName = st.localDisplayName,
                 localAvatarId = st.localAvatarIndex,
                 localAvatarPath = st.localAvatarPath,
                 themeMode = st.themeMode.name,
+                accentColor = st.accentColor.name,
                 reduceMotion = st.reduceMotion,
                 glowEnabled = st.glowEnabled,
                 defaultVolume = st.defaultVolume,
                 contentRegion = st.contentRegion,
+                audioQuality = st.audioQuality,
+                outputDeviceId = st.outputDeviceId,
+                crossfadeSeconds = st.crossfadeSeconds,
+                autoplayEnabled = st.autoplayEnabled,
+                eqEnabled = st.eqEnabled,
+                eqPreset = st.eqPreset,
+                eqBands = st.eqBands,
             ),
         )
     }
@@ -461,11 +581,14 @@ class DesktopPlayerController(
                 }
                 return@launch
             }
-            when (val streamOutcome = source.stream(track.id, efficient = false)) {
+            val useEfficient = _uiState.value.audioQuality.equals("Low", ignoreCase = true) ||
+                _uiState.value.audioQuality.equals("Medium", ignoreCase = true)
+            when (val streamOutcome = source.stream(track.id, efficient = useEfficient)) {
                 is Outcome.Ok -> {
                     val stream = streamOutcome.value
                     _uiState.update { it.copy(resolvingStream = false, playbackError = null) }
                     engine.loadAndPlay(stream.url, stream.headers)
+                    refreshOutputDevices()
                 }
                 is Outcome.Err -> {
                     _uiState.update {
@@ -641,7 +764,39 @@ class DesktopPlayerController(
         scope.launch {
             val result = updateChecker.checkForUpdate()
             if (!silent || result is DesktopUpdateState.Available) {
-                _uiState.update { it.copy(updateState = result) }
+                _uiState.update { it.copy(updateState = result, showUpdatePopup = result is DesktopUpdateState.Available) }
+            }
+        }
+    }
+
+    fun dismissUpdatePopup() {
+        _uiState.update { it.copy(showUpdatePopup = false) }
+    }
+
+    fun downloadUpdate(info: DesktopUpdateInfo) {
+        _uiState.update { it.copy(updateState = DesktopUpdateState.Downloading(info, 0.05f), showUpdatePopup = true) }
+        scope.launch {
+            val res = updateChecker.downloadAndVerify(info) { p ->
+                _uiState.update { it.copy(updateState = DesktopUpdateState.Downloading(info, p)) }
+            }
+            res.onSuccess { (file, sha) ->
+                _uiState.update {
+                    it.copy(updateState = DesktopUpdateState.ReadyToInstall(info, file, sha), showUpdatePopup = true)
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(updateState = DesktopUpdateState.Error(err.message ?: "Update failed"), showUpdatePopup = true)
+                }
+            }
+        }
+    }
+
+    fun installDownloadedUpdate(file: File) {
+        runCatching {
+            if (java.awt.Desktop.isDesktopSupported()) {
+                java.awt.Desktop.getDesktop().open(file)
+            } else {
+                ProcessBuilder(file.absolutePath).start()
             }
         }
     }
@@ -666,6 +821,34 @@ class DesktopPlayerController(
         libraryData = libraryData.copy(playlists = updated)
         libraryStore?.save(libraryData)
         _uiState.update { it.copy(playlists = updated) }
+    }
+
+    fun renamePlaylist(playlistId: String, newName: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        val updated = libraryData.playlists.map { pl ->
+            if (pl.id == playlistId) pl.copy(name = clean) else pl
+        }
+        libraryData = libraryData.copy(playlists = updated)
+        libraryStore?.save(libraryData)
+        _uiState.update { it.copy(playlists = updated) }
+    }
+
+    fun removeTrackFromPlaylist(playlistId: String, trackId: String) {
+        val updated = libraryData.playlists.map { pl ->
+            if (pl.id == playlistId) pl.copy(tracks = pl.tracks.filterNot { it.id == trackId }) else pl
+        }
+        libraryData = libraryData.copy(playlists = updated)
+        libraryStore?.save(libraryData)
+        _uiState.update { it.copy(playlists = updated) }
+    }
+
+    fun removeLocalFolder(path: String) {
+        val updated = libraryData.localFolders.filterNot { it == path }
+        libraryData = libraryData.copy(localFolders = updated)
+        libraryStore?.save(libraryData)
+        _uiState.update { it.copy(localFolders = updated) }
+        rescanLocalFolders()
     }
 
     fun deletePlaylist(playlistId: String) {
@@ -759,6 +942,7 @@ class DesktopPlayerController(
             playTrack(current, st.queue)
             return
         }
+        if (!st.autoplayEnabled) return
         val nextIdx = resolveNextIndex(st, wrapOnRepeatAll = true)
         if (nextIdx != null) {
             playTrack(st.queue[nextIdx], st.queue)

@@ -1,7 +1,10 @@
 package com.aerouslabs.opentone.desktop.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
@@ -31,27 +33,32 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.aerouslabs.opentone.desktop.audio.EnginePlaybackState
+import com.aerouslabs.opentone.desktop.audio.computeSafeEqPreampDb
 import com.aerouslabs.opentone.desktop.state.DesktopPlayerController
 import com.aerouslabs.opentone.desktop.state.DesktopUiState
 import com.aerouslabs.opentone.desktop.theme.LocalOpenTonePalette
+import com.aerouslabs.opentone.desktop.theme.sanitizeDisplayText
 
 val EqPresets: Map<String, List<Float>> = linkedMapOf(
     "Flat" to listOf(0f, 0f, 0f, 0f, 0f),
@@ -72,24 +79,27 @@ fun DesktopEqualizerView(
     controller: DesktopPlayerController,
 ) {
     val palette = LocalOpenTonePalette.current
+    val preampDb = computeSafeEqPreampDb(ui.eqBands)
 
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        // Header
+        // Header inside subtle glass pill for crisp readability across themes
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
-                Text("Equalizer", style = MaterialTheme.typography.headlineLarge, color = palette.onBackground)
-                Text(
-                    "5-band DSP over ${playback.engineName}" + if (!playback.engineAvailable) " (engine unavailable)" else "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.onSurfaceVariant,
-                )
+            OpenToneGlassCard(shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                    Text("Equalizer", style = MaterialTheme.typography.headlineMedium, color = palette.onSurface)
+                    Text(
+                        "5-band DSP over ${playback.engineName} · Preamp ${if (preampDb >= 0f) "+" else ""}${"%.1f".format(preampDb)} dB (anti-clip)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.onSurfaceVariant,
+                    )
+                }
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -152,13 +162,13 @@ fun DesktopEqualizerView(
             }
         }
 
-        // 5-Band Sliders Card
+        // 5-Band Custom Vertical Faders Card (never collapsed!)
         OpenToneGlassCard(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             shape = RoundedCornerShape(26.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxSize().padding(28.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -174,28 +184,18 @@ fun DesktopEqualizerView(
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             color = if (ui.eqEnabled) palette.primary else palette.onSurfaceVariant,
                         )
-                        Box(
-                            modifier = Modifier.weight(1f).width(56.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Slider(
-                                value = gain,
-                                onValueChange = { controller.setEqBand(idx, it) },
-                                valueRange = -12f..12f,
-                                enabled = ui.eqEnabled,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = palette.primary,
-                                    activeTrackColor = palette.primary,
-                                    inactiveTrackColor = palette.waveInactive,
-                                ),
-                                modifier = Modifier
-                                    .width(210.dp)
-                                    .graphicsLayer {
-                                        rotationZ = -90f
-                                        transformOrigin = TransformOrigin(0.5f, 0.5f)
-                                    },
-                            )
-                        }
+                        VerticalEqFader(
+                            valueDb = gain,
+                            enabled = ui.eqEnabled,
+                            activeColor = palette.primary,
+                            trackColor = palette.waveInactive,
+                            tickColor = palette.onSurfaceVariant.copy(alpha = 0.35f),
+                            onValueChange = { controller.setEqBand(idx, it) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 12.dp)
+                                .width(48.dp),
+                        )
                         Surface(
                             shape = CircleShape,
                             color = palette.surfaceContainer,
@@ -210,6 +210,106 @@ fun DesktopEqualizerView(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun VerticalEqFader(
+    valueDb: Float,
+    enabled: Boolean,
+    activeColor: Color,
+    trackColor: Color,
+    tickColor: Color,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val currentOnChange by rememberUpdatedState(onValueChange)
+    val rangeMin = -12f
+    val rangeMax = 12f
+    val frac = ((valueDb - rangeMin) / (rangeMax - rangeMin)).coerceIn(0f, 1f)
+    val tint = if (enabled) activeColor else tickColor
+
+    Box(
+        modifier = modifier
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures { offset ->
+                    val yFrac = (1f - (offset.y / size.height.coerceAtLeast(1))).coerceIn(0f, 1f)
+                    currentOnChange(rangeMin + yFrac * (rangeMax - rangeMin))
+                }
+            }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectVerticalDragGestures { change, _ ->
+                    change.consume()
+                    val yFrac = (1f - (change.position.y / size.height.coerceAtLeast(1))).coerceIn(0f, 1f)
+                    currentOnChange(rangeMin + yFrac * (rangeMax - rangeMin))
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val padY = 14.dp.toPx()
+            val topY = padY
+            val bottomY = (size.height - padY).coerceAtLeast(topY + 10f)
+            val usableH = bottomY - topY
+            val trackW = 8.dp.toPx()
+            val centerY = topY + usableH * 0.5f
+            val thumbY = bottomY - frac * usableH
+
+            // Background rail
+            drawRoundRect(
+                color = trackColor,
+                topLeft = Offset(cx - trackW / 2f, topY),
+                size = Size(trackW, usableH),
+                cornerRadius = CornerRadius(trackW / 2f, trackW / 2f),
+            )
+
+            // Center 0 dB tick lines
+            val tickW = 14.dp.toPx()
+            drawLine(
+                color = tickColor,
+                start = Offset(cx - tickW, centerY),
+                end = Offset(cx - trackW / 2f - 3.dp.toPx(), centerY),
+                strokeWidth = 1.5.dp.toPx(),
+            )
+            drawLine(
+                color = tickColor,
+                start = Offset(cx + trackW / 2f + 3.dp.toPx(), centerY),
+                end = Offset(cx + tickW, centerY),
+                strokeWidth = 1.5.dp.toPx(),
+            )
+
+            // Active fill from 0 dB center to thumb
+            val fillTop = minOf(centerY, thumbY)
+            val fillH = kotlin.math.abs(thumbY - centerY).coerceAtLeast(2.dp.toPx())
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(cx - trackW / 2f, fillTop),
+                size = Size(trackW, fillH),
+                cornerRadius = CornerRadius(trackW / 2f, trackW / 2f),
+            )
+
+            // Thumb glow + core
+            if (enabled) {
+                drawCircle(
+                    color = tint.copy(alpha = 0.25f),
+                    radius = 16.dp.toPx(),
+                    center = Offset(cx, thumbY),
+                )
+            }
+            drawCircle(
+                color = tint,
+                radius = 10.dp.toPx(),
+                center = Offset(cx, thumbY),
+            )
+            drawCircle(
+                color = Color.White,
+                radius = 4.dp.toPx(),
+                center = Offset(cx, thumbY),
+            )
         }
     }
 }
@@ -277,8 +377,8 @@ fun DesktopDownloadsSection(
                         }
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(entry.title, style = MaterialTheme.typography.titleSmall, color = palette.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(entry.artist, style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant, maxLines = 1)
+                        Text(sanitizeDisplayText(entry.title), style = MaterialTheme.typography.titleSmall, color = palette.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(sanitizeDisplayText(entry.artist), style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant, maxLines = 1)
                     }
                     IconButton(onClick = { controller.deleteDownload(entry.trackId) }, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Rounded.DeleteOutline, "Delete Download", tint = palette.onSurfaceVariant, modifier = Modifier.size(18.dp))

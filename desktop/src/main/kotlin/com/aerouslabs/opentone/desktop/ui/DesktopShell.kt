@@ -20,6 +20,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -143,6 +144,7 @@ import com.aerouslabs.opentone.desktop.state.DesktopUpdateState
 import com.aerouslabs.opentone.desktop.theme.DesktopThemeMode
 import com.aerouslabs.opentone.desktop.theme.LocalOpenTonePalette
 import com.aerouslabs.opentone.desktop.theme.OpenToneDesktopTheme
+import com.aerouslabs.opentone.desktop.theme.sanitizeDisplayText
 import kotlin.math.abs
 
 @Composable
@@ -150,7 +152,7 @@ fun DesktopAppRoot(controller: DesktopPlayerController) {
     val ui by controller.uiState.collectAsState()
     val playback by controller.playbackState.collectAsState()
 
-    OpenToneDesktopTheme(mode = ui.themeMode) {
+    OpenToneDesktopTheme(mode = ui.themeMode, accent = ui.accentColor) {
         val palette = LocalOpenTonePalette.current
         Surface(
             modifier = Modifier
@@ -266,7 +268,7 @@ fun DesktopAppRoot(controller: DesktopPlayerController) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(top = 92.dp, bottom = bottomInset, start = 28.dp, end = 28.dp),
+                                .padding(top = 98.dp, bottom = bottomInset, start = 28.dp, end = 28.dp),
                         ) {
                             when (screen) {
                                 DesktopScreen.HOME -> HomeScreen(ui, controller)
@@ -311,6 +313,9 @@ fun DesktopAppRoot(controller: DesktopPlayerController) {
                             ui = ui,
                             playback = playback,
                             onTogglePlayPause = controller::togglePlayPause,
+                            onToggleLike = { ui.currentTrack?.let(controller::toggleLike) },
+                            onToggleShuffle = controller::toggleShuffle,
+                            onCycleRepeat = controller::cycleRepeatMode,
                             onPrev = controller::previousTrack,
                             onNext = controller::nextTrack,
                             onSeek = controller::seekToMs,
@@ -320,6 +325,73 @@ fun DesktopAppRoot(controller: DesktopPlayerController) {
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .padding(bottom = 14.dp, start = 28.dp, end = 28.dp),
+                        )
+                    }
+                }
+
+                // Stage 3: Startup Update Available Popup
+                if (ui.showUpdatePopup) {
+                    val uState = ui.updateState
+                    if (uState is DesktopUpdateState.Available ||
+                        uState is DesktopUpdateState.Downloading ||
+                        uState is DesktopUpdateState.ReadyToInstall ||
+                        uState is DesktopUpdateState.Error
+                    ) {
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = controller::dismissUpdatePopup,
+                            title = {
+                                Text(
+                                    when (uState) {
+                                        is DesktopUpdateState.Available -> "Update Available: ${uState.info.tagName}"
+                                        is DesktopUpdateState.Downloading -> "Downloading Update ${uState.info.version}"
+                                        is DesktopUpdateState.ReadyToInstall -> "Ready to Install ${uState.info.version}"
+                                        is DesktopUpdateState.Error -> "Update Error"
+                                    },
+                                )
+                            },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    when (uState) {
+                                        is DesktopUpdateState.Available -> {
+                                            Text(
+                                                uState.info.releaseNotes.ifBlank { "A newer version of OpenTone Desktop is available." },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                        }
+                                        is DesktopUpdateState.Downloading -> {
+                                            androidx.compose.material3.LinearProgressIndicator(
+                                                progress = { uState.progress },
+                                                color = palette.primary,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                            Text("${(uState.progress * 100).toInt()}% downloaded — SHA-256 will be verified automatically.")
+                                        }
+                                        is DesktopUpdateState.ReadyToInstall -> {
+                                            Text("SHA-256 verified: ${uState.verifiedSha256.take(16)}…")
+                                            Text("Click Install to launch the installer.")
+                                        }
+                                        is DesktopUpdateState.Error -> Text(uState.message, color = palette.error)
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                when (uState) {
+                                    is DesktopUpdateState.Available -> Button(
+                                        onClick = { controller.downloadUpdate(uState.info) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.onPrimary),
+                                    ) { Text("Download") }
+                                    is DesktopUpdateState.ReadyToInstall -> Button(
+                                        onClick = { controller.installDownloadedUpdate(uState.file) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.onPrimary),
+                                    ) { Text("Install") }
+                                    else -> Unit
+                                }
+                            },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(onClick = controller::dismissUpdatePopup) {
+                                    Text("Later")
+                                }
+                            },
                         )
                     }
                 }
@@ -354,28 +426,27 @@ private fun FloatingTopNavbar(
         }
     }
 
-    OpenToneGlassCard(
+    // Three separate floating glass pills matching the mockup
+    Row(
         modifier = modifier
-            .widthIn(max = 1220.dp)
+            .widthIn(max = 1240.dp)
             .fillMaxWidth()
-            .height(62.dp),
-        shape = CircleShape,
+            .height(58.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            // Left: Logo + OPENTONE + v1.0 · Gen 1
+        // Pill 1: Logo + OPENTONE + v2.0 · Gen 2
+        OpenToneGlassCard(shape = CircleShape, modifier = Modifier.height(54.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
+                    .fillMaxHeight()
                     .clip(CircleShape)
                     .clickable { onSelectScreen(DesktopScreen.HOME) }
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .padding(horizontal = 16.dp),
             ) {
-                OpenToneBrandLogo(size = 26.dp)
+                OpenToneBrandLogo(size = 28.dp)
                 Text(
                     text = "OPENTONE",
                     style = MaterialTheme.typography.titleLarge,
@@ -393,9 +464,12 @@ private fun FloatingTopNavbar(
                     )
                 }
             }
+        }
 
-            // Center: 5 primary nav items
+        // Pill 2: Center primary navigation tabs
+        OpenToneGlassCard(shape = CircleShape, modifier = Modifier.height(54.dp)) {
             Row(
+                modifier = Modifier.fillMaxHeight().padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -408,14 +482,22 @@ private fun FloatingTopNavbar(
                     TopNavPill("Wrapped", currentScreen == DesktopScreen.WRAPPED, glowEnabled) { onSelectScreen(DesktopScreen.WRAPPED) }
                 }
             }
+        }
 
-            // Right: Real Search Bar + Theme, Settings, About, Local Profile
+        // Pill 3: Search trigger + Theme, Settings, About, Local Profile
+        OpenToneGlassCard(shape = CircleShape, modifier = Modifier.height(54.dp)) {
             Row(
+                modifier = Modifier.fillMaxHeight().padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                // Clicking search opens the Search page with input focused
                 Surface(
-                    modifier = Modifier.widthIn(min = 160.dp, max = 220.dp).height(38.dp),
+                    modifier = Modifier
+                        .widthIn(min = 156.dp, max = 210.dp)
+                        .height(36.dp)
+                        .clip(CircleShape)
+                        .clickable { onSelectScreen(DesktopScreen.SEARCH) },
                     shape = CircleShape,
                     color = palette.surfaceContainerLow,
                     border = BorderStroke(1.dp, palette.outlineVariant),
@@ -431,37 +513,13 @@ private fun FloatingTopNavbar(
                             tint = palette.primary,
                             modifier = Modifier.size(16.dp),
                         )
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = "Search songs, artists...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = onSearchQueryChange,
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.onSurface),
-                                cursorBrush = SolidColor(palette.primary),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(onSearch = { onSubmitSearch() }),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(navSearchFocus)
-                                    .onPreviewKeyEvent { ev ->
-                                        if (ev.type == KeyEventType.KeyDown && ev.key == Key.Enter) {
-                                            onSubmitSearch()
-                                            true
-                                        } else {
-                                            false
-                                        }
-                                    },
-                            )
-                        }
+                        Text(
+                            text = if (searchQuery.isBlank()) "Search songs, artists..." else searchQuery,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (searchQuery.isBlank()) palette.onSurfaceVariant else palette.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
                 NavIconAction(
@@ -578,6 +636,9 @@ private fun FloatingPillPlayer(
     ui: DesktopUiState,
     playback: EnginePlaybackState,
     onTogglePlayPause: () -> Unit,
+    onToggleLike: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onSeek: (Long) -> Unit,
@@ -588,11 +649,12 @@ private fun FloatingPillPlayer(
 ) {
     val palette = LocalOpenTonePalette.current
     val track = ui.currentTrack
+    val isLiked = track != null && ui.likedTracks.any { it.id == track.id.value }
     val dur = playback.durationMs.coerceAtLeast(track?.durationMs ?: 1L).coerceAtLeast(1L)
 
     OpenToneGlassCard(
         modifier = modifier
-            .widthIn(max = 1080.dp)
+            .widthIn(max = 1220.dp)
             .fillMaxWidth()
             .height(74.dp)
             .clip(CircleShape)
@@ -603,11 +665,11 @@ private fun FloatingPillPlayer(
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Left: Artwork + Title/Status
+            // Left: Artwork + animated equalizer bars + Title/Artist + Like
             Row(
-                modifier = Modifier.widthIn(min = 180.dp, max = 250.dp).weight(0.28f),
+                modifier = Modifier.widthIn(min = 210.dp, max = 300.dp).weight(0.30f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -634,9 +696,11 @@ private fun FloatingPillPlayer(
                         )
                     }
                 }
+                // Mini equalizer bars
+                MiniEqBars(playing = playback.isPlaying && !ui.reduceMotion, color = palette.primary)
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = track?.title ?: "Ready to Play",
+                        text = track?.title?.let(::sanitizeDisplayText) ?: "Ready to Play",
                         style = MaterialTheme.typography.titleSmall,
                         color = palette.onSurface,
                         maxLines = 1,
@@ -647,7 +711,7 @@ private fun FloatingPillPlayer(
                             ui.resolvingStream -> "Resolving stream..."
                             ui.playbackError != null -> ui.playbackError
                             !playback.engineAvailable && track != null -> playback.errorMessage ?: "Audio unavailable"
-                            track != null -> track.artists.joinToString(", ") { it.name }.ifBlank { "OpenTone" }
+                            track != null -> sanitizeDisplayText(track.artists.joinToString(", ") { it.name }).ifBlank { "OpenTone" }
                             else -> "Tap to open Now Playing"
                         },
                         style = MaterialTheme.typography.labelMedium,
@@ -656,41 +720,64 @@ private fun FloatingPillPlayer(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                IconButton(onClick = onToggleLike, modifier = Modifier.size(30.dp).desktopBouncyPress()) {
+                    Icon(
+                        imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = if (isLiked) "Unlike" else "Like",
+                        tint = if (isLiked) palette.primary else palette.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
 
-            // Center: Controls + Thin rounded seek bar
+            // Center: Shuffle, Prev, Play, Next, Repeat + Thin rounded seek bar
             Column(
-                modifier = Modifier.weight(0.50f),
+                modifier = Modifier.weight(0.48f),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    IconButton(onClick = onToggleShuffle, modifier = Modifier.size(28.dp).desktopBouncyPress()) {
+                        Icon(
+                            Icons.Rounded.Shuffle,
+                            contentDescription = "Shuffle",
+                            tint = if (ui.shuffleEnabled) palette.primary else palette.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
                     IconButton(onClick = onPrev, modifier = Modifier.size(30.dp).desktopBouncyPress()) {
                         Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = palette.onSurface, modifier = Modifier.size(20.dp))
                     }
-                    Surface(
-                        shape = CircleShape,
-                        color = palette.primary,
+                    Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .coralGlow(enabled = ui.glowEnabled, color = palette.primary, alpha = 0.42f, spread = 12.dp)
+                            .size(38.dp)
+                            .coralGlow(enabled = ui.glowEnabled, color = palette.primary, alpha = 0.50f, spread = 12.dp)
                             .desktopBouncyPress()
+                            .clip(CircleShape)
+                            .background(palette.darkPanel)
                             .clickable(onClick = onTogglePlayPause),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = "Play or Pause",
-                                tint = palette.onPrimary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        Icon(
+                            imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = "Play or Pause",
+                            tint = palette.onDarkPanel,
+                            modifier = Modifier.size(21.dp),
+                        )
                     }
                     IconButton(onClick = onNext, modifier = Modifier.size(30.dp).desktopBouncyPress()) {
                         Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = palette.onSurface, modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(onClick = onCycleRepeat, modifier = Modifier.size(28.dp).desktopBouncyPress()) {
+                        Icon(
+                            if (ui.repeatMode == 2) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                            contentDescription = "Repeat",
+                            tint = if (ui.repeatMode > 0) palette.primary else palette.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp),
+                        )
                     }
                 }
                 Row(
@@ -708,9 +795,9 @@ private fun FloatingPillPlayer(
                 }
             }
 
-            // Right: Thin volume slider + Queue & Expand icons
+            // Right: Thin volume slider + Queue & Fullscreen icons
             Row(
-                modifier = Modifier.width(196.dp),
+                modifier = Modifier.width(204.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -733,6 +820,34 @@ private fun FloatingPillPlayer(
                     Icon(Icons.Rounded.Fullscreen, contentDescription = "Open Now Playing", tint = palette.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MiniEqBars(playing: Boolean, color: Color) {
+    val heights = listOf(0.45f, 0.9f, 0.6f, 0.8f)
+    val inf = if (playing) rememberInfiniteTransition(label = "miniEq") else null
+    val phase = inf?.animateFloat(
+        initialValue = 0f,
+        targetValue = 6.283f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
+        label = "eqPhase",
+    )?.value ?: 0f
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.height(18.dp),
+    ) {
+        heights.forEachIndexed { idx, base ->
+            val factor = if (playing) (0.35f + 0.65f * kotlin.math.abs(kotlin.math.sin(phase + idx * 1.1f))) else base * 0.65f
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height((16 * factor).dp.coerceAtLeast(4.dp))
+                    .clip(CircleShape)
+                    .background(color),
+            )
         }
     }
 }
@@ -800,12 +915,45 @@ private fun HomeScreen(ui: DesktopUiState, controller: DesktopPlayerController) 
                     )
                 }
 
-                // 2. "Popular" horizontal cards
+                // 2. "Popular" horizontal cards with orange dot + Refresh pill
                 if (popularItems.isNotEmpty()) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Popular", style = MaterialTheme.typography.titleLarge, color = palette.onBackground)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(palette.primary),
+                                    )
+                                    Text("Popular", style = MaterialTheme.typography.titleLarge, color = palette.onBackground)
+                                }
+                                OpenToneGlassCard(
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .desktopBouncyPress()
+                                        .clip(CircleShape)
+                                        .clickable(onClick = controller::loadHome),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = palette.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                                        Text("Refresh", style = MaterialTheme.typography.labelMedium, color = palette.onSurface)
+                                    }
+                                }
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(popularItems) { entity ->
                                     MediaEntityCard(
                                         entity = entity,
@@ -869,122 +1017,140 @@ private fun HeroCarouselSection(
     onOpenItem: (MediaEntity) -> Unit,
 ) {
     val palette = LocalOpenTonePalette.current
-    Surface(
+    OpenToneGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = palette.surface.copy(alpha = 0.88f),
-        border = BorderStroke(1.dp, palette.outlineVariant),
-        shadowElevation = 6.dp,
+        shape = RoundedCornerShape(30.dp),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            // Left Hero Text Column (matches mockup)
+            Column(
+                modifier = Modifier.width(240.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Column {
-                    Text(
-                        text = "AN OPEN AUDIO EXPERIENCE",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.primary,
-                    )
-                    Text(
-                        text = "Stream. Discover. Feel.",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = palette.onSurface,
-                    )
+                Text(
+                    text = "AN OPEN AUDIO EXPERIENCE",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = palette.primary,
+                )
+                Text(
+                    text = "Stream.\nDiscover. Feel.",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = palette.onSurface,
+                )
+                // Signature orange brush curve under headline
+                Canvas(modifier = Modifier.width(96.dp).height(14.dp)) {
+                    val p = Path().apply {
+                        moveTo(2f, size.height * 0.75f)
+                        quadraticTo(size.width * 0.45f, -size.height * 0.15f, size.width - 2f, size.height * 0.55f)
+                    }
+                    drawPath(p, palette.primary, style = Stroke(width = 3.2.dp.toPx()))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = { if (items.isNotEmpty()) onSelectIndex((activeIndex - 1 + items.size) % items.size) },
-                        modifier = Modifier.desktopBouncyPress(),
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.surface.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, palette.outlineVariant),
+                        modifier = Modifier
+                            .size(36.dp)
+                            .desktopBouncyPress()
+                            .clip(CircleShape)
+                            .clickable { if (items.isNotEmpty()) onSelectIndex((activeIndex - 1 + items.size) % items.size) },
                     ) {
-                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous featured", tint = palette.onSurface)
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous", tint = palette.onSurface, modifier = Modifier.size(18.dp))
+                        }
                     }
-                    IconButton(
-                        onClick = { if (items.isNotEmpty()) onSelectIndex((activeIndex + 1) % items.size) },
-                        modifier = Modifier.desktopBouncyPress(),
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.surface.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, palette.outlineVariant),
+                        modifier = Modifier
+                            .size(36.dp)
+                            .desktopBouncyPress()
+                            .clip(CircleShape)
+                            .clickable { if (items.isNotEmpty()) onSelectIndex((activeIndex + 1) % items.size) },
                     ) {
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = "Next featured", tint = palette.onSurface)
-                    }
-                    IconButton(onClick = onRefresh, modifier = Modifier.desktopBouncyPress()) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh Home", tint = palette.onSurfaceVariant)
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Next", tint = palette.onSurface, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }
 
-            if (items.isNotEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxWidth().height(208.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val count = items.size
-                    val offsets = listOf(-2, -1, 1, 2, 0) // draw center card last so it sits on top
-                    offsets.forEach { rel ->
-                        if (count > abs(rel)) {
-                            val idx = ((activeIndex + rel) % count + count) % count
-                            val entity = items[idx]
-                            val isCenter = rel == 0
-                            val targetOffsetX by animateDpAsState(
-                                targetValue = (rel * 165).dp,
-                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                label = "carouselOffsetX",
-                            )
-                            val targetScale by animateFloatAsState(
-                                targetValue = when (abs(rel)) {
-                                    0 -> 1f
-                                    1 -> 0.84f
-                                    else -> 0.70f
-                                },
-                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                label = "carouselScale",
-                            )
-                            val targetAlpha by animateFloatAsState(
-                                targetValue = when (abs(rel)) {
-                                    0 -> 1f
-                                    1 -> 0.85f
-                                    else -> 0.55f
-                                },
-                                label = "carouselAlpha",
-                            )
-                            val cardInteraction = remember { MutableInteractionSource() }
-
-                            OpenToneGlassCard(
-                                modifier = Modifier
-                                    .offset(x = targetOffsetX)
-                                    .zIndex(if (isCenter) 3f else (2 - abs(rel)).toFloat())
-                                    .graphicsLayer {
-                                        scaleX = targetScale
-                                        scaleY = targetScale
-                                        rotationY = rel * -8f
-                                    }
-                                    .alpha(targetAlpha)
-                                    .size(width = 186.dp, height = 204.dp)
-                                    .desktopBouncyPress(cardInteraction)
-                                    .hoverable(cardInteraction)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .clickable(interactionSource = cardInteraction, indication = null) {
-                                        if (isCenter) onOpenItem(entity) else onSelectIndex(idx)
+            // Right Large 3D Carousel with center play button & pagination dots
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (items.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(234.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val count = items.size
+                        val offsets = listOf(-2, -1, 1, 2, 0)
+                        offsets.forEach { rel ->
+                            if (count > abs(rel)) {
+                                val idx = ((activeIndex + rel) % count + count) % count
+                                val entity = items[idx]
+                                val isCenter = rel == 0
+                                val targetOffsetX by animateDpAsState(
+                                    targetValue = (rel * 150).dp,
+                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    label = "carouselOffsetX",
+                                )
+                                val targetScale by animateFloatAsState(
+                                    targetValue = when (abs(rel)) {
+                                        0 -> 1f
+                                        1 -> 0.84f
+                                        else -> 0.70f
                                     },
-                                shape = RoundedCornerShape(22.dp),
-                                glow = isCenter,
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxSize().padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    label = "carouselScale",
+                                )
+                                val cardInteraction = remember { MutableInteractionSource() }
+                                val displaySubtitle = sanitizeDisplayText(
+                                    when (entity) {
+                                        is Track -> entity.subtitle?.takeIf { it.isNotBlank() }
+                                            ?: entity.artists.joinToString(", ") { it.name }
+                                        else -> entity.subtitle ?: ""
+                                    },
+                                )
+
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = targetOffsetX)
+                                        .zIndex(if (isCenter) 3f else (2 - abs(rel)).toFloat())
+                                        .graphicsLayer {
+                                            scaleX = targetScale
+                                            scaleY = targetScale
+                                            rotationY = rel * -10f
+                                        }
+                                        .coralGlow(enabled = isCenter, color = palette.primary, alpha = 0.42f, spread = 16.dp)
+                                        .size(width = 200.dp, height = 222.dp)
+                                        .desktopBouncyPress(cardInteraction)
+                                        .hoverable(cardInteraction)
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(if (palette.isDark) Color(0xFF1E1B1D) else Color(0xFF282022))
+                                        .border(
+                                            BorderStroke(
+                                                width = if (isCenter) 2.dp else 1.dp,
+                                                color = if (isCenter) palette.primary else Color.White.copy(alpha = 0.65f),
+                                            ),
+                                            RoundedCornerShape(24.dp),
+                                        )
+                                        .clickable(interactionSource = cardInteraction, indication = null) {
+                                            if (isCenter) onOpenItem(entity) else onSelectIndex(idx)
+                                        },
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(palette.surfaceContainer),
-                                    ) {
-                                        val url = entity.artwork.url(400)
+                                    Box(Modifier.fillMaxSize()) {
+                                        val url = entity.artwork.url(480)
                                         if (url != null) {
                                             AsyncImage(
                                                 model = url,
@@ -993,32 +1159,109 @@ private fun HeroCarouselSection(
                                                 modifier = Modifier.fillMaxSize(),
                                             )
                                         } else {
-                                            Icon(
-                                                Icons.Rounded.MusicNote,
-                                                contentDescription = null,
-                                                tint = palette.onSurfaceVariant,
-                                                modifier = Modifier.size(40.dp).align(Alignment.Center),
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(
+                                                        Brush.linearGradient(
+                                                            listOf(
+                                                                if (isCenter) palette.primary.copy(alpha = 0.82f) else Color(0xFF4A3D39),
+                                                                if (isCenter) Color(0xFF1B1518) else Color(0xFF221E20),
+                                                            ),
+                                                        ),
+                                                    ),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.MusicNote,
+                                                    contentDescription = null,
+                                                    tint = Color.White.copy(alpha = 0.65f),
+                                                    modifier = Modifier.size(44.dp),
+                                                )
+                                            }
+                                        }
+
+                                        // Subtle dim on inactive side cards (keeps cards solid/opaque, no bleed-through!)
+                                        if (!isCenter) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(Color.Black.copy(alpha = if (abs(rel) == 1) 0.18f else 0.36f)),
                                             )
                                         }
-                                    }
-                                    Column {
-                                        Text(
-                                            text = entity.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = palette.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = entity.subtitle ?: "",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = palette.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+
+                                        // Bottom scrim + title/artist on center card
+                                        if (isCenter) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomCenter)
+                                                    .fillMaxWidth()
+                                                    .height(86.dp)
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f)),
+                                                        ),
+                                                    ),
+                                            )
+                                            // Centered Play button
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.Center)
+                                                    .size(46.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.White.copy(alpha = 0.94f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.PlayArrow,
+                                                    contentDescription = "Play",
+                                                    tint = palette.darkPanel,
+                                                    modifier = Modifier.size(26.dp),
+                                                )
+                                            }
+                                            Column(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomStart)
+                                                    .padding(14.dp),
+                                            ) {
+                                                Text(
+                                                    text = sanitizeDisplayText(entity.title),
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = Color.White,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                if (displaySubtitle.isNotBlank()) {
+                                                    Text(
+                                                        text = displaySubtitle,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = Color.White.copy(alpha = 0.84f),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // Pagination Dots
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items.forEachIndexed { idx, _ ->
+                            val selected = idx == activeIndex
+                            Box(
+                                modifier = Modifier
+                                    .size(if (selected) 18.dp else 7.dp, 7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selected) palette.primary else palette.onSurfaceVariant.copy(alpha = 0.35f))
+                                    .clickable { onSelectIndex(idx) },
+                            )
                         }
                     }
                 }
@@ -1033,23 +1276,22 @@ private fun MediaEntityCard(entity: MediaEntity, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
 
-    Surface(
+    OpenToneGlassCard(
         modifier = Modifier
-            .width(172.dp)
+            .width(178.dp)
             .desktopBouncyPress(interaction)
             .hoverable(interaction)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(22.dp))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
-        color = if (hovered) palette.surfaceContainerHigh else palette.surface.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, if (hovered) palette.primary.copy(alpha = 0.6f) else palette.outlineVariant),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
+        glow = hovered,
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(148.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .height(146.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(palette.surfaceContainer),
             ) {
                 val url = entity.artwork.url(320)
@@ -1068,21 +1310,42 @@ private fun MediaEntityCard(entity: MediaEntity, onClick: () -> Unit) {
                         modifier = Modifier.size(36.dp).align(Alignment.Center),
                     )
                 }
+                // Corner Play Button matching mockup
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.92f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = Color(0xFF121215), modifier = Modifier.size(16.dp))
+                }
             }
-            Text(
-                text = entity.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = palette.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = entity.subtitle ?: "",
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
+                Text(
+                    text = sanitizeDisplayText(entity.title),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = palette.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val cardSub = sanitizeDisplayText(
+                    when (entity) {
+                        is Track -> entity.subtitle?.takeIf { it.isNotBlank() }
+                            ?: entity.artists.joinToString(", ") { it.name }
+                        else -> entity.subtitle ?: ""
+                    },
+                )
+                Text(
+                    text = cardSub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -1357,7 +1620,7 @@ private fun NowPlayingScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = track.title,
+                                text = sanitizeDisplayText(track.title),
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = palette.onSurface,
                                 maxLines = 1,
@@ -1365,7 +1628,7 @@ private fun NowPlayingScreen(
                                 textAlign = TextAlign.Center,
                             )
                             Text(
-                                text = track.artists.joinToString(", ") { it.name },
+                                text = sanitizeDisplayText(track.artists.joinToString(", ") { it.name }),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = palette.onSurfaceVariant,
                                 maxLines = 1,
@@ -1650,13 +1913,14 @@ private fun AboutScreen(
                 HorizontalDivider(color = palette.outlineVariant)
                 Text(
                     text = DesktopBuildInfo.MAINTAINER,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     color = palette.onSurface,
                 )
                 Text(
                     text = DesktopBuildInfo.DEVELOPER,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = palette.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf(
@@ -1717,6 +1981,8 @@ private fun AboutScreen(
                             DesktopUpdateState.Checking -> "Checking GitHub Releases..."
                             DesktopUpdateState.UpToDate -> "You are on the latest version"
                             is DesktopUpdateState.Available -> "Update available: ${updateState.info.tagName}"
+                            is DesktopUpdateState.Downloading -> "Downloading ${updateState.info.version} (${(updateState.progress * 100).toInt()}%)..."
+                            is DesktopUpdateState.ReadyToInstall -> "Verified SHA-256 · Ready to install ${updateState.info.version}"
                             is DesktopUpdateState.Error -> updateState.message
                         }
                         Text(
